@@ -1,5 +1,5 @@
 <template>
-  <div v-if="open" class="dialog-overlay" @click.self="$emit('close')">
+  <div v-if="open" class="dialog-overlay" :class="{ 'dialog-overlay-top': topAligned }" :style="viewportStyle" @click.self="$emit('close')">
     <section ref="panel" class="dialog-panel" role="dialog" aria-modal="true" :aria-labelledby="labelledby" tabindex="-1" @keydown="onKeydown">
       <slot />
     </section>
@@ -7,9 +7,14 @@
 </template>
 <script>
 export default {
-  props: { open: Boolean, labelledby: String },
+  props: { open: Boolean, labelledby: String, topAligned: Boolean },
   emits: ['close'],
-  data: () => ({ previousFocus: null, previousOverflow: '' }),
+  data: () => ({ previousFocus: null, previousOverflow: '', viewportTop: 0, viewportHeight: 0 }),
+  computed: {
+    viewportStyle() {
+      return this.topAligned ? { top: `${this.viewportTop}px`, height: `${this.viewportHeight}px`, bottom: 'auto' } : null
+    }
+  },
   watch: {
     open: {
       immediate: true,
@@ -18,14 +23,31 @@ export default {
           this.previousFocus = document.activeElement
           this.previousOverflow = document.body.style.overflow
           document.body.style.overflow = 'hidden'
+          if (this.topAligned) this.trackViewport()
           await this.$nextTick()
           if (this.open) (this.$refs.panel.querySelector('button') || this.$refs.panel).focus()
-        } else { this.restoreFocus() }
+        } else { this.stopTrackingViewport(); this.restoreFocus() }
       }
     }
   },
-  beforeUnmount() { if (this.open) this.restoreFocus() },
+  beforeUnmount() { this.stopTrackingViewport(); if (this.open) this.restoreFocus() },
   methods: {
+    updateViewport() {
+      // Mobile keyboards can shrink/pan the visual viewport without resizing the page.
+      this.viewportTop = window.visualViewport?.offsetTop || 0
+      this.viewportHeight = window.visualViewport?.height || window.innerHeight
+    },
+    trackViewport() {
+      this.updateViewport()
+      window.addEventListener('resize', this.updateViewport)
+      window.visualViewport?.addEventListener('resize', this.updateViewport)
+      window.visualViewport?.addEventListener('scroll', this.updateViewport)
+    },
+    stopTrackingViewport() {
+      window.removeEventListener('resize', this.updateViewport)
+      window.visualViewport?.removeEventListener('resize', this.updateViewport)
+      window.visualViewport?.removeEventListener('scroll', this.updateViewport)
+    },
     restoreFocus() {
       if (!this.previousFocus) return
       document.body.style.overflow = this.previousOverflow

@@ -25,6 +25,7 @@ export async function wallet(page, options = {}) {
     { currency: 'USD', account: ISSUER },
     { currency: 'USD', account: SECOND_ISSUER }
   ]
+  if (options.fewLines) lines.splice(1)
   if (options.pools) lines.push({ currency: LP_TOKEN, account: POOL_ISSUER })
   await page.route('https://xaman.app/avatar/**', route => options.avatarFailure
     ? route.fulfill({ status: 404 })
@@ -93,7 +94,7 @@ export async function wallet(page, options = {}) {
       let result = {}
       if (command.command === 'server_info') result = { info: { complete_ledgers: '1-100', validated_ledger: { base_fee_xrp: 0.00001 }, build_version: 'test' } }
       if (command.command === 'account_info') result = options.unactivated ? { error: 'actNotFound' } : { account_data: { Balance: '100000000' } }
-      if (command.command === 'account_lines') result = { lines: options.manyLines ? Array.from({ length: 88 }, (_, i) => ({ currency: tokenHex('Token' + i), account: ISSUER })) : lines }
+      if (command.command === 'account_lines') result = { lines: options.manyLines || options.tokenCount ? Array.from({ length: options.tokenCount || 88 }, (_, i) => ({ currency: tokenHex('Token' + i), account: ISSUER })) : lines }
       if (command.command === 'amm_info') result = options.poolFailure ? { error: 'actNotFound' } : { amm: {
         amount: '100000000', amount2: { currency: RLUSD, issuer: ISSUER, value: '100' },
         lp_token: { currency: LP_TOKEN, issuer: options.poolMismatch ? SECOND_ISSUER : POOL_ISSUER, value: '100' }

@@ -473,3 +473,69 @@ test('offer amounts always sit below token details in bold blue and payments use
     expect(result.buttonColor).toBe('rgb(255, 255, 255)')
   }
 })
+
+for (const fewLines of [false, true]) {
+  test(`the picker stays top aligned and steady when filtering ${fewLines ? 'a few' : 'many'} tokens`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await open(page, { fewLines, tokenCount: fewLines ? 0 : 24 })
+    await page.getByRole('button', { name: 'Select currency' }).click()
+    const dialog = page.getByRole('dialog')
+    const filter = dialog.getByRole('searchbox')
+    const options = dialog.locator('.currency-option')
+    await expect(options).toHaveCount(fewLines ? 2 : 25)
+    const panelBounds = await dialog.boundingBox()
+    const filterBounds = await filter.boundingBox()
+    expect(panelBounds.y).toBe(16)
+    expect(panelBounds.height).toBe(576)
+    for (const query of [fewLines ? 'rlus' : 'Token12', 'missing-token', '']) {
+      await filter.fill(query)
+      await expect(options).toHaveCount(query === 'missing-token' ? 0 : query ? 1 : fewLines ? 2 : 25)
+      expect(await dialog.boundingBox()).toEqual(panelBounds)
+      expect(await filter.boundingBox()).toEqual(filterBounds)
+    }
+    await options.last().scrollIntoViewIfNeeded()
+    expect(await filter.boundingBox()).toEqual(filterBounds)
+    await filter.fill('missing-token')
+    await page.screenshot({ path: testInfo.outputPath('steady-empty-picker.png') })
+  })
+}
+
+test('the picker fits the keyboard visual viewport and keeps the search above scrollable results', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await open(page, { tokenCount: 24 })
+  await page.getByRole('button', { name: 'Select currency' }).click()
+  const dialog = page.getByRole('dialog')
+  const filter = dialog.getByRole('searchbox')
+  await filter.focus()
+  // Reproduce a mobile keyboard resizing/panning only the visual viewport.
+  await page.evaluate(() => {
+    Object.defineProperties(window.visualViewport, {
+      height: { configurable: true, value: 360 },
+      offsetTop: { configurable: true, value: 48 }
+    })
+    window.visualViewport.dispatchEvent(new Event('resize'))
+  })
+  await expect.poll(async () => (await dialog.boundingBox()).y).toBe(64)
+  const bounds = await dialog.boundingBox()
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(48 + 360 - 16)
+  const filterBounds = await filter.boundingBox()
+  expect(filterBounds.y + filterBounds.height).toBeLessThan(bounds.y + bounds.height)
+  await dialog.locator('.currency-option').last().scrollIntoViewIfNeeded()
+  expect(await filter.boundingBox()).toEqual(filterBounds)
+  await expect(filter).toBeFocused()
+  await filter.fill('missing-token')
+  await expect(dialog.getByRole('status')).toHaveText('No matching currencies')
+  expect(await dialog.boundingBox()).toEqual(bounds)
+  expect(await filter.boundingBox()).toEqual(filterBounds)
+  await page.screenshot({ path: testInfo.outputPath('keyboard-viewport-picker.png') })
+  await page.evaluate(() => {
+    delete window.visualViewport.height
+    delete window.visualViewport.offsetTop
+    window.visualViewport.dispatchEvent(new Event('scroll'))
+  })
+  await expect.poll(async () => (await dialog.boundingBox()).y).toBe(16)
+  expect((await dialog.boundingBox()).height).toBe(576)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Select currency' })).toBeFocused()
+})

@@ -1,5 +1,5 @@
 <template>
-  <Dialog :open="active" labelledby="currency-dialog-title" @close="close">
+  <Dialog :open="active" top-aligned labelledby="currency-dialog-title" @close="close">
     <header class="dialog-header">
       <button v-if="issuerSelect" type="button" class="icon-button" aria-label="Back to currencies" @click="issuerSelect = false">
         <fa :icon="['fas', 'arrow-left']" />
@@ -10,19 +10,21 @@
     <p v-if="issuerSelect" class="issuer-hint">{{ $t('xapp.headers.select_issuer') }}</p>
     <label for="currency-filter" class="sr-only">{{ $t('xapp.input.filter_currency') }}</label>
     <input id="currency-filter" class="currency-filter" type="search" v-model="filter" :placeholder="$t('xapp.input.filter_currency')" autocomplete="off" autocapitalize="none" spellcheck="false" aria-controls="currency-options" />
-    <ul id="currency-options" class="currency-list" v-if="!issuerSelect">
-      <li v-for="entry in filteredCurrencies" :key="entry.key">
-        <button type="button" class="currency-option" :aria-label="entry.name" :aria-pressed="currency === entry.code" @click="setCurrency(entry.code)">
-          <TokenIdentity :currency="entry.code" :issuer="entry.issuer" :issuer-label="entry.assets.length > 1 ? `${entry.assets.length} issuers` : ''" />
-        </button>
-      </li>
-    </ul>
-    <ul id="currency-options" class="currency-list" v-else>
-      <li v-for="entry in filteredIssuers" :key="entry.issuer">
-        <button type="button" class="currency-option" :aria-label="entry.asset.issuerName" :aria-pressed="currency === selectedCurrency && issuer === entry.issuer" @click="setIssuer({ currency: selectedCurrency, issuer: entry.issuer })"><TokenIdentity :currency="selectedCurrency" :issuer="entry.issuer" /></button>
-      </li>
-    </ul>
-    <p v-if="issuerSelect ? !filteredIssuers.length : !filteredCurrencies.length" class="filter-empty" role="status">{{ $t('xapp.headers.no_matching_currencies') }}</p>
+    <div class="currency-results">
+      <ul id="currency-options" class="currency-list" v-if="!issuerSelect">
+        <li v-for="entry in filteredCurrencies" :key="entry.key">
+          <button type="button" class="currency-option" :aria-label="entry.name" :aria-pressed="currency === entry.code" @click="setCurrency(entry.code)">
+            <TokenIdentity :currency="entry.code" :issuer="entry.issuer" :issuer-label="entry.assets.length > 1 ? `${entry.assets.length} issuers` : ''" />
+          </button>
+        </li>
+      </ul>
+      <ul id="currency-options" class="currency-list" v-else>
+        <li v-for="entry in filteredIssuers" :key="entry.issuer">
+          <button type="button" class="currency-option" :aria-label="entry.asset.issuerName" :aria-pressed="currency === selectedCurrency && issuer === entry.issuer" @click="setIssuer({ currency: selectedCurrency, issuer: entry.issuer })"><TokenIdentity :currency="selectedCurrency" :issuer="entry.issuer" /></button>
+        </li>
+      </ul>
+      <p v-if="issuerSelect ? !filteredIssuers.length : !filteredCurrencies.length" class="filter-empty" role="status">{{ $t('xapp.headers.no_matching_currencies') }}</p>
+    </div>
   </Dialog>
 </template>
 <script>
@@ -90,7 +92,8 @@ export default {
 </script>
 <style scoped>
 .currency-list { display: grid; gap: .375rem; list-style: none; margin: 0; padding: 0; }
-.currency-filter { display: block; width: 100%; min-height: 2.75rem; margin-bottom: .75rem; padding: .5rem .75rem; border: 1px solid var(--ui-border); border-radius: .5rem; background: var(--ui-soft); color: var(--var-txt-color); font-size: 1rem; }
+.currency-results { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.currency-filter { flex-shrink: 0; display: block; width: 100%; min-height: 2.75rem; margin-bottom: .75rem; padding: .5rem .75rem; border: 1px solid var(--ui-border); border-radius: .5rem; background: var(--ui-soft); color: var(--var-txt-color); font-size: 1rem; }
 .currency-filter:focus { border-color: var(--var-primary); outline: 2px solid var(--var-primary); outline-offset: 1px; }
 .currency-filter::placeholder { color: var(--ui-muted); }
 .filter-empty { padding: 1rem .5rem; color: var(--ui-muted); font-size: .9375rem; line-height: 1.5; text-align: center; }
@@ -102,5 +105,5 @@ export default {
   text-align: center; overflow-wrap: anywhere;
 }
 .currency-option:hover, .currency-option[aria-pressed='true'] { border-color: var(--var-primary); background: var(--var-tint); }
-.issuer-hint { margin-bottom: 1rem; color: var(--ui-muted); line-height: 1.5; }
+.issuer-hint { flex-shrink: 0; margin-bottom: 1rem; color: var(--ui-muted); line-height: 1.5; }
 </style>
