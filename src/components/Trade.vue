@@ -37,8 +37,8 @@
       <h3><label for="receive-quantity">{{ $t('xapp.headers.receive') }}</label></h3>
       <div class="input">
         <div class="input-label" :class="{ 'input-error': quantityInputValidator || quantityInputError }">
-          <input id="receive-quantity" type="text" inputmode="decimal" autocomplete="off" :placeholder="$t('xapp.input.quantity')" v-model="quantityInput" @keydown="prevent" :aria-invalid="!!(quantityInputValidator || quantityInputError)" aria-describedby="receive-currency" />
-          <span id="receive-currency" class="currency-label">{{ $xapp.currencyCodeFormat(currency) }}</span>
+          <input id="receive-quantity" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" :placeholder="$t('xapp.input.quantity')" v-model="quantityInput" @keydown="prevent" @keydown.enter="$event.target.blur()" :aria-invalid="!!(quantityInputValidator || quantityInputError)" aria-describedby="receive-currency" />
+          <span id="receive-currency" class="currency-label"><TokenIdentity :currency="currency" :issuer="issuer" compact /></span>
         </div>
         <button type="button" @click="$emitter.emit('select', true)" class="btn btn-secondary select" aria-haspopup="dialog">{{ $t('xapp.button.select_currency') }}</button>
       </div>
@@ -53,16 +53,18 @@
       <div class="payment-card" v-for="(items, code) in offers" :key="code">
         <div class="listitem" v-if="code === $xapp.getCurrency()">
           <div class="labelvalue">
-            <span class="offer-currency">{{ $xapp.getCurrency() }}</span>
-            <span class="number offer-amount">{{ $xapp.currencyFormat(items.source_amount, code) }}</span>
+            <TokenIdentity :currency="$xapp.getCurrency()" compact>
+              <span class="number offer-amount">{{ $xapp.currencyFormat(items.source_amount, code) }}</span>
+            </TokenIdentity>
           </div>
           <button type="button" class="btn btn-success btn-sm" @click="pay(items)">{{ $t('xapp.button.pay_now') }}</button>
         </div>
         <template v-else>
           <div class="listitem" v-for="(item, sourceIssuer) in items" :key="sourceIssuer">
             <div class="labelvalue">
-              <span class="offer-currency">{{ $xapp.currencyCodeFormat(item.source_amount.currency) }}</span>
-              <span class="number offer-amount">{{ $xapp.currencyFormat(item.source_amount.value, item.source_amount.currency) }}</span>
+              <TokenIdentity :currency="item.source_amount.currency" :issuer="item.source_amount.issuer" compact>
+                <span class="number offer-amount">{{ $xapp.currencyFormat(item.source_amount.value, item.source_amount.currency) }}</span>
+              </TokenIdentity>
             </div>
             <button type="button" class="btn btn-success btn-sm" @click="pay(item)">{{ $t('xapp.button.pay_now') }}</button>
           </div>
@@ -76,11 +78,12 @@
 <script>
 import Select from '@/components/Select.vue'
 import Spinner from './Spinner.vue'
+import TokenIdentity from './TokenIdentity.vue'
 
 export default {
   name: 'Trade',
   props: ['data'],
-  components: {Select, Spinner},
+  components: {Select, Spinner, TokenIdentity},
   data() {
     return {
       quantity: null,
@@ -469,37 +472,36 @@ export default {
 </script>
 
 <style scoped>
-.container { width: 100%; max-width: 42rem; margin: 0 auto; padding: 0 1.25rem max(1.5rem, env(safe-area-inset-bottom)); }
-.section { padding: 1.5rem 0; border-bottom: 1px solid var(--ui-border); }
+.container { width: 100%; max-width: 42rem; margin: 0 auto; padding: 0 1.25rem max(1rem, env(safe-area-inset-bottom)); }
+.section { padding: 1rem 0; border-bottom: 1px solid var(--ui-border); }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .section h3, .offer-list h3 { font-size: 1rem; font-weight: 650; line-height: 1.5; letter-spacing: -.015em; }
-.account-address { display: flex; align-items: center; justify-content: center; gap: .625rem; padding: .875rem .75rem; margin-top: 1rem; border: 1px solid var(--ui-border); border-radius: .875rem; background: var(--ui-soft); font-size: .8125rem; line-height: 1.5; }
+.account-address { display: flex; align-items: center; justify-content: center; gap: .625rem; padding: .5rem .75rem; margin-top: .5rem; border: 1px solid var(--ui-border); border-radius: .5rem; background: var(--ui-soft); font-size: .8125rem; line-height: 1.5; }
 .account-address > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .dot { width: .5rem; height: .5rem; flex-shrink: 0; background: var(--var-red); border-radius: 50%; }
 .dot.online { background: var(--var-green); }
 .signin, .destination { display: grid; gap: 1rem; }
 .signin p { color: var(--ui-muted); line-height: 1.5; }
-#destination-selector { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; padding: 1rem; margin: .75rem 0 1.5rem; background: var(--var-bg-color); border: 1px solid var(--ui-border); border-radius: 1rem; text-align: left; transition: border-color 150ms ease; }
+#destination-selector { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; padding: .625rem .75rem; margin: .5rem 0 1rem; background: var(--var-bg-color); border: 1px solid var(--ui-border); border-radius: .5rem; text-align: left; transition: border-color 150ms ease; }
 #destination-selector:hover { border-color: var(--var-primary); }
 #destination-selector > svg { flex-shrink: 0; color: var(--ui-muted); }
-.destination-details { display: grid; gap: .375rem; min-width: 0; }
+.destination-details { display: grid; gap: .25rem; min-width: 0; }
 #destination-name { font-size: 1.125rem; font-weight: 650; overflow-wrap: anywhere; }
 #destination-address { font-size: .8125rem; color: var(--ui-muted); line-height: 1.6; overflow-wrap: anywhere; }
-.input { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: .75rem; margin-top: .75rem; }
-.input-label { display: flex; align-items: center; gap: .75rem; min-width: 0; padding: .875rem 1rem; border: 1px solid var(--ui-border); border-radius: 1rem; transition: border-color 150ms ease, box-shadow 150ms ease; }
+.input { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: .5rem; margin-top: .5rem; }
+.input-label { display: flex; align-items: center; gap: .75rem; min-width: 0; padding: .5rem .75rem; border: 1px solid var(--ui-border); border-radius: .5rem; transition: border-color 150ms ease, box-shadow 150ms ease; }
 .input-label:focus-within { border-color: var(--var-primary); box-shadow: 0 0 0 3px rgba(48,82,255,.12); }
 .input-label input { width: 100%; min-width: 0; flex: 1 1 3ch; padding: 0; border: 0; outline: 0; color: var(--var-txt-color); background: transparent; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.4; }
 .input-label input::placeholder { color: var(--ui-muted); font-size: 1rem; font-weight: 400; }
 .currency-label { flex: 0 1 auto; max-width: 60%; min-width: 0; font-size: .9375rem; font-weight: 650; line-height: 1.5; text-align: right; overflow-wrap: anywhere; }
-.empty-state, .searching, .offer-list { padding-top: 1.5rem; }
-.searching { padding-bottom: 1.5rem; }
-.offer-list h3 { margin-bottom: 1rem; }
-.payment-card { margin-top: .75rem; padding: 1rem; border: 1px solid var(--ui-border); border-radius: 1rem; background: var(--ui-soft); }
+.empty-state, .searching, .offer-list { padding-top: 1rem; }
+.searching { padding-bottom: 1rem; }
+.offer-list h3 { margin-bottom: .5rem; }
+.payment-card { margin-top: .5rem; padding: .625rem .75rem; border: 1px solid var(--ui-border); border-radius: .5rem; background: var(--ui-soft); }
 .listitem { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; }
-.listitem + .listitem { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--ui-border); }
-.labelvalue { display: grid; gap: .375rem; min-width: 0; }
-.offer-currency { font-size: .875rem; font-weight: 650; overflow-wrap: anywhere; }
-.offer-amount { font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
+.listitem + .listitem { margin-top: .625rem; padding-top: .625rem; border-top: 1px solid var(--ui-border); }
+.labelvalue { min-width: 0; }
+.offer-amount { min-width: 0; font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
 @media (max-width: 420px) {
   .input { grid-template-columns: minmax(0, 1fr); }
   .input .select { min-height: 2.75rem; }

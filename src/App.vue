@@ -1,5 +1,5 @@
 <template>
-  <div id="view" :style="$xapp.themeStyles">
+  <div id="view" :style="$xapp.themeStyles" @pointerdown.capture="dismissReceiveKeyboard">
     <SpinnerModal v-if="busy" />
     <Trade v-if="ready" :data="data" />
     <Modal />
@@ -46,6 +46,12 @@ export default {
     await this.initialize()
   },
   methods: {
+    dismissReceiveKeyboard(event) {
+      const input = document.activeElement
+      if (input?.id === 'receive-quantity' && !event.target.closest('.input-label')) {
+        input.blur()
+      }
+    },
     async initialize() {
       this.error = ''
       try {

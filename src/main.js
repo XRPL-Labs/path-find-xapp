@@ -32,6 +32,7 @@ app.component('fa', FontAwesomeIcon)
 
 import rippled from './plugins/rippled-vue'
 import xapp from './plugins/xapp-vue'
+import assets from './plugins/assets-vue'
 app.use(rippled)
 app.use(xapp, {
     // Vue CLI's original app ignored VUE_APP_API_ENDPOINT. Keep ignoring old
@@ -39,5 +40,6 @@ app.use(xapp, {
     api: import.meta.env.VITE_API_ENDPOINT || 'https://xaman.app/api/v1/xapp-jwt',
     key: import.meta.env.VITE_XAPP_KEY || import.meta.env.VUE_APP_XAPP_KEY,
 })
+app.use(assets)
 
 app.mount('#app')

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { wallet, ACCOUNT, DESTINATION, OTHER_ACCOUNT, ISSUER, RLUSD } from './wallet.js'
+import { wallet, ACCOUNT, DESTINATION, OTHER_ACCOUNT, ISSUER, RLUSD, LP_TOKEN, POOL_ISSUER } from './wallet.js'
 
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', error => { throw error })
@@ -34,7 +34,7 @@ test('Try again recovers from an authorization failure and finishes startup', as
   expect(authorizations).toHaveLength(2)
 })
 
-test('full token names are centered and fit at mobile widths in every theme', async ({ page }, testInfo) => {
+test('token names align with icons and fit at mobile widths in every theme', async ({ page }, testInfo) => {
   await open(page)
   for (const theme of ['LIGHT', 'DARK', 'MOONLIGHT', 'ROYAL']) {
     await page.goto('/?xAppToken=test-ott&xAppStyle=' + theme)
@@ -42,25 +42,24 @@ test('full token names are centered and fit at mobile widths in every theme', as
       await page.setViewportSize({ width, height: 740 })
       await page.getByRole('button', { name: 'Select currency' }).click()
       const dialog = page.getByRole('dialog')
+      let labelLeft
       for (const name of ['XRP', 'RLUSD', 'FLR', 'Opulence', 'TwentyCharacterToken']) {
         const option = dialog.getByRole('button', { name, exact: true })
         await expect(option).toBeVisible()
         const geometry = await option.evaluate(el => {
-          const range = document.createRange()
-          range.selectNodeContents(el)
-          const text = range.getBoundingClientRect()
-          const button = el.getBoundingClientRect()
-          return { offset: Math.abs((text.left + text.right - button.left - button.right) / 2), overflow: el.scrollWidth > el.clientWidth, text: el.textContent }
+          const label = el.querySelector('.token-name')
+          return { left: label.getBoundingClientRect().left, overflow: el.scrollWidth > el.clientWidth || label.scrollWidth > label.clientWidth, text: label.textContent }
         })
         expect(geometry.text).toBe(name)
-        expect(geometry.offset).toBeLessThan(2)
+        labelLeft ??= geometry.left
+        expect(Math.abs(geometry.left - labelLeft)).toBeLessThan(1)
         expect(geometry.overflow).toBe(false)
       }
       if (theme === 'LIGHT' && width === 375) await page.screenshot({ path: testInfo.outputPath('currency-selector.png') })
       await dialog.getByRole('button', { name: 'Close', exact: true }).click()
       await choose(page, 'TwentyCharacterToken')
       await page.getByRole('textbox', { name: 'Recipient will receive:' }).fill('5')
-      const currency = page.locator('#receive-currency')
+      const currency = page.locator('#receive-currency .token-name')
       await expect(currency).toHaveText('TwentyCharacterToken')
       expect(await currency.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -94,7 +93,7 @@ test('multiple issuers, keyboard dismissal and reopening work', async ({ page })
   await page.getByRole('dialog').getByRole('button', { name: 'USD', exact: true }).click()
   await expect(page.getByRole('dialog').getByRole('button', { name: 'First issuer' })).toBeVisible()
   await page.getByRole('button', { name: 'Second issuer' }).click()
-  await expect(page.locator('#receive-currency')).toHaveText('USD')
+  await expect(page.locator('#receive-currency .token-name')).toHaveText('USD')
   await trigger.click()
   await page.keyboard.press('Shift+Tab')
   await expect(page.getByRole('dialog').getByRole('button', { name: 'USD', exact: true })).toBeFocused()
@@ -110,7 +109,7 @@ test('multiple issuers, keyboard dismissal and reopening work', async ({ page })
 for (const xahau of [false, true]) {
   test(`native ${xahau ? 'XAH' : 'XRP'} amount conversion and account switching`, async ({ page }) => {
     const { requests, payments } = await open(page, { xahau })
-    await expect(page.locator('#receive-currency')).toHaveText(xahau ? 'XAH' : 'XRP')
+    await expect(page.locator('#receive-currency .token-name')).toHaveText(xahau ? 'XAH' : 'XRP')
     const input = page.getByRole('textbox')
     await input.fill('1.234567')
     await expect(page.getByRole('button', { name: 'Pay now!' }).first()).toBeVisible()
@@ -185,4 +184,97 @@ test('path errors show a closable message', async ({ page }) => {
   await expect(page.getByRole('dialog')).toContainText('Invalid parameters')
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test.describe('touch input dismissal', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } })
+
+  test('outside taps and Done blur the receive input without changing the amount', async ({ page }) => {
+    await open(page)
+    const input = page.getByRole('textbox')
+    await input.tap()
+    await input.fill('5')
+    await expect(input).toBeFocused()
+    await page.locator('#account-heading').tap()
+    await expect(input).not.toBeFocused()
+    await expect(input).toHaveValue('5')
+    await input.tap()
+    await page.locator('#view').tap({ position: { x: 385, y: 795 } })
+    await expect(input).not.toBeFocused()
+    await input.tap()
+    await input.press('Enter')
+    await expect(input).not.toBeFocused()
+    await expect(input).toHaveValue('5')
+  })
+
+  test('tapping controls while typing still opens the picker, selects a recipient, and pays', async ({ page }) => {
+    const { payments } = await open(page)
+    const input = page.getByRole('textbox')
+    await input.tap()
+    await page.getByRole('button', { name: 'Select currency' }).tap()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(input).not.toBeFocused()
+    await page.getByRole('dialog').getByRole('button', { name: 'RLUSD', exact: true }).tap()
+    await input.tap()
+    await page.locator('#destination-selector').tap()
+    await expect(page.locator('#destination-name')).toHaveText('Atlantis')
+    await input.tap()
+    await input.fill('5')
+    await expect(page.getByRole('button', { name: 'Pay now!' }).first()).toBeVisible()
+    await expect(input).toBeFocused()
+    await page.getByRole('button', { name: 'Pay now!' }).first().tap()
+    await expect(input).not.toBeFocused()
+    await expect(input).toHaveValue('')
+    expect(payments[0].txjson.Amount).toEqual({ currency: RLUSD, issuer: ISSUER, value: '5' })
+  })
+})
+
+test('token icons and issuer names appear in the picker, amount and offers', async ({ page }) => {
+  const { metadataRequests } = await open(page)
+  await page.getByRole('button', { name: 'Select currency' }).click()
+  const option = page.getByRole('dialog').getByRole('button', { name: 'RLUSD', exact: true })
+  await expect(option.locator('.token-issuer')).toHaveText('First issuer')
+  await expect(option.locator('img')).toHaveAttribute('src', 'https://assets.test/rlusd.svg')
+  await option.click()
+  await expect(page.locator('#receive-currency .token-issuer')).toHaveText('First issuer')
+  await expect(page.locator('#receive-currency img')).toHaveAttribute('src', 'https://assets.test/rlusd.svg')
+  await page.getByRole('textbox').fill('5')
+  await expect(page.locator('.offer-list .token-issuer').first()).toHaveText('First issuer')
+  expect(metadataRequests.filter(url => new URL(url).searchParams.get('issuer') === ISSUER)).toHaveLength(1)
+})
+
+test('AMM tokens show the verified pair and token icons, retaining ledger codes in payments', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  const { requests, payments } = await open(page, { pools: true, poolOffer: true })
+  await page.getByRole('button', { name: 'Select currency' }).click()
+  const pool = page.getByRole('dialog').getByRole('button', { name: 'XRP / RLUSD', exact: true })
+  await expect(pool).toBeVisible()
+  await expect(pool.locator('.token-pair > .token-avatar')).toHaveCount(2)
+  await expect(pool.locator('img').last()).toHaveAttribute('src', 'https://assets.test/rlusd.svg')
+  await pool.click()
+  await expect(page.locator('#receive-currency .token-name')).toHaveText('XRP / RLUSD')
+  await page.getByRole('textbox').fill('5')
+  await expect(page.getByRole('button', { name: 'Pay now!' })).toHaveCount(4)
+  await expect(page.locator('.offer-list').getByText('XRP / RLUSD', { exact: true })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('amm-pool.png'), fullPage: true })
+  expect(requests.filter(request => request.command === 'amm_info')).toHaveLength(1)
+  expect(requests.findLast(request => request.subcommand === 'create').destination_amount).toEqual({ currency: LP_TOKEN, issuer: POOL_ISSUER, value: '5' })
+  await page.getByRole('button', { name: 'Pay now!' }).last().click()
+  await expect(page.getByRole('textbox')).toHaveValue('')
+  expect(payments[0].txjson.Amount).toEqual({ currency: LP_TOKEN, issuer: POOL_ISSUER, value: '5' })
+  expect(payments[0].txjson.SendMax).toEqual({ currency: LP_TOKEN, issuer: POOL_ISSUER, value: '1.5' })
+})
+
+test('unavailable or mismatched AMM metadata stays readable and does not block selection', async ({ page }) => {
+  await open(page, { pools: true, poolMismatch: true, metadataFailure: true })
+  await page.getByRole('button', { name: 'Select currency' }).click()
+  const pool = page.getByRole('dialog').getByRole('button', { name: /^LP / })
+  await expect(pool).toBeVisible()
+  await expect(pool).not.toContainText('�')
+  await expect(pool).not.toContainText('XRP / RLUSD')
+  await pool.click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('#receive-currency .token-name')).toHaveText(/^LP /)
+  await page.getByRole('textbox').fill('5')
+  await expect(page.getByRole('button', { name: 'Pay now!' }).first()).toBeVisible()
 })

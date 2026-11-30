@@ -27,4 +27,13 @@ describe('currency names', () => {
     expect(currencyCodeFormat(null)).toBe('')
     expect(currencyCodeFormat(undefined)).toBe('')
   })
+  it('does not decode binary AMM pool identifiers as UTF-8', () => {
+    const name = currencyCodeFormat('03' + 'FF'.repeat(19))
+    expect(name).toBe('LP FFFF...FFF')
+    expect(name).not.toContain('�')
+  })
+  it('uses a readable hex fallback for invalid UTF-8 and removes embedded line breaks', () => {
+    expect(currencyCodeFormat('FF'.repeat(20))).toBe('FFFF...FFFF')
+    expect(currencyCodeFormat(hex('A\nB'))).toBe('A B')
+  })
 })

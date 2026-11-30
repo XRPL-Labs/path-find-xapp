@@ -48,3 +48,5 @@ A real-device Xaman smoke test remains necessary before production release: the 
 ## Currency labels
 
 XRPL 160-bit currency codes are decoded as UTF-8, with NUL padding removed before display. XLS-15d codes skip the eight-byte header. Names are shown in full in the picker, amount field and offers; the original ledger code and issuer are retained in requests and signing payloads. Long labels wrap rather than being cut off.
+
+Token names, issuer names, and icons use Xaman's issuer-filtered curated-asset metadata. AMM liquidity tokens are resolved with `amm_info`, and the returned LP currency and issuer must match before showing the asset pair and overlapping icons. These lookups follow [Xaman's AMM resolution](https://github.com/WietseWind/Xaman-App/blob/797ddd4ace454e7778a57c59e1514fbdea4c2c84/src/services/AccountService.ts) and [token metadata mapping](https://github.com/WietseWind/Xaman-App/blob/797ddd4ace454e7778a57c59e1514fbdea4c2c84/src/services/BackendService.ts). Metadata requests are cached per network and issuer, with at most four running at once. If metadata is unavailable, readable local names remain usable for selection and payment.

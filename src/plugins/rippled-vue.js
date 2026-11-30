@@ -24,8 +24,8 @@ export default {
             ws = null
         }
 
-        const send = async (command) => {
-            const response = await ws.send(command)
+        const send = async (command, options) => {
+            const response = await ws.send(command, options)
             return response
         }
 

@@ -7,6 +7,8 @@ export const tokenHex = value => Buffer.from(value).toString('hex').padEnd(40, '
 export const RLUSD = tokenHex('RLUSD')
 export const OPULENCE = tokenHex('Opulence')
 export const LONG_TOKEN = tokenHex('TwentyCharacterToken')
+export const LP_TOKEN = '03' + 'A1'.repeat(19)
+export const POOL_ISSUER = 'rAMMPool111111111111111111111111111'
 
 // Mock only external boundaries. The production app, wallet bridge and updated
 // xrpl-client all run normally, including real WebSocket request/response handling.
@@ -14,6 +16,7 @@ export async function wallet(page, options = {}) {
   const requests = []
   const payments = []
   const authorizations = []
+  const metadataRequests = []
   const lines = [
     { currency: RLUSD, account: ISSUER },
     { currency: 'FLR', account: ISSUER },
@@ -22,6 +25,8 @@ export async function wallet(page, options = {}) {
     { currency: 'USD', account: ISSUER },
     { currency: 'USD', account: SECOND_ISSUER }
   ]
+  if (options.pools) lines.push({ currency: LP_TOKEN, account: POOL_ISSUER })
+  await page.route('https://assets.test/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#3052ff" /></svg>' }))
   await page.addInitScript(({ destination, cancelDestination }) => {
     window.nativeCommands = []
     window.ReactNativeWebView = {
@@ -53,8 +58,17 @@ export async function wallet(page, options = {}) {
         return route.fulfill({ status: 503, json: { error: 'Temporary authorization failure' } })
       }
       data = { jwt: 'test-jwt', ott: { account: ACCOUNT, version: '3.10.0', nodetype: options.xahau ? 'XAHAU' : 'MAINNET', nodewss: 'wss://ledger.test' } }
-    } else if (url.endsWith('/curated-assets')) {
-      data = { details: { first: { name: 'First issuer', shortlist: true, currencies: { USD: { issuer: ISSUER } } }, second: { name: 'Second issuer', shortlist: true, currencies: { USD: { issuer: SECOND_ISSUER } } } } }
+    } else if (new URL(url).pathname.endsWith('/curated-assets')) {
+      metadataRequests.push(url)
+      if (options.metadataFailure) return route.fulfill({ status: 503, json: {} })
+      data = { details: {
+        first: { name: 'First issuer', avatar: 'https://assets.test/first-issuer.svg', shortlist: true, currencies: {
+          USD: { issuer: ISSUER, avatar: 'https://assets.test/usd.svg' },
+          [RLUSD]: { issuer: ISSUER, name: 'RLUSD', avatar: 'https://assets.test/rlusd.svg' },
+          [OPULENCE]: { issuer: ISSUER, avatar: 'https://assets.test/opulence.svg' }
+        } },
+        second: { name: 'Second issuer', shortlist: true, currencies: { USD: { issuer: SECOND_ISSUER } } }
+      } }
     } else if (route.request().method() === 'POST') {
       latestPayload = route.request().postDataJSON()
       payments.push(latestPayload)
@@ -72,12 +86,17 @@ export async function wallet(page, options = {}) {
       if (command.command === 'server_info') result = { info: { complete_ledgers: '1-100', validated_ledger: { base_fee_xrp: 0.00001 }, build_version: 'test' } }
       if (command.command === 'account_info') result = options.unactivated ? { error: 'actNotFound' } : { account_data: { Balance: '100000000' } }
       if (command.command === 'account_lines') result = { lines: options.manyLines ? Array.from({ length: 88 }, (_, i) => ({ currency: tokenHex('Token' + i), account: ISSUER })) : lines }
+      if (command.command === 'amm_info') result = options.poolFailure ? { error: 'actNotFound' } : { amm: {
+        amount: '100000000', amount2: { currency: RLUSD, issuer: ISSUER, value: '100' },
+        lp_token: { currency: LP_TOKEN, issuer: options.poolMismatch ? SECOND_ISSUER : POOL_ISSUER, value: '100' }
+      } }
       if (command.command === 'path_find' && command.subcommand === 'create') {
         result = { alternatives: options.noOffers ? [] : [
           { source_amount: '5312475', paths_computed: [[{ currency: 'XRP' }]] },
           { source_amount: { currency: OPULENCE, issuer: ISSUER, value: '12.5' }, paths_computed: [[{ currency: OPULENCE }]] },
           { source_amount: { currency: OPULENCE, issuer: SECOND_ISSUER, value: '13' }, paths_computed: [[{ currency: OPULENCE }]] }
         ] }
+        if (options.poolOffer) result.alternatives.push({ source_amount: { currency: LP_TOKEN, issuer: POOL_ISSUER, value: '1.5' }, paths_computed: [[{ currency: LP_TOKEN, issuer: POOL_ISSUER }]] })
       }
       if (options.pathError && command.command === 'path_find' && command.subcommand === 'create') {
         ws.send(JSON.stringify({ id: command.id, status: 'error', error: 'invalidParams', error_code: 31, error_message: 'Invalid parameters' }))
@@ -88,5 +107,5 @@ export async function wallet(page, options = {}) {
       }
     })
   })
-  return { requests, payments, authorizations }
+  return { requests, payments, authorizations, metadataRequests }
 }
