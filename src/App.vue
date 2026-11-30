@@ -1,5 +1,11 @@
 <template>
-  <div id="view" :style="$xapp.themeStyles" @pointerdown.capture="dismissReceiveKeyboard">
+  <div id="view" :style="$xapp.themeStyles"
+    @pointerdown.capture="receiveInteractionGuard.pointerDown"
+    @pointerup.capture="receiveInteractionGuard.pointerEnd"
+    @pointercancel.capture="receiveInteractionGuard.pointerEnd"
+    @click.capture="receiveInteractionGuard.click"
+    @focusin.capture="receiveInteractionGuard.focusIn"
+    @focusout.capture="receiveInteractionGuard.focusOut">
     <SpinnerModal v-if="busy" />
     <Trade v-if="ready" :data="data" />
     <Modal />
@@ -20,6 +26,7 @@ import Trade from '@/components/Trade.vue'
 import SpinnerModal from '@/components/SpinnerModal.vue'
 import Alert from '@/components/Alert.vue'
 import Modal from '@/components/Modal.vue'
+import { createInputBlurGuard } from '@/utils/input-blur-guard.js'
 
 export default {
   name: 'App',
@@ -34,7 +41,8 @@ export default {
       data: {},
       busy: true,
       ready: false,
-      error: ''
+      error: '',
+      receiveInteractionGuard: createInputBlurGuard()
     }
   },
   created() {
@@ -46,12 +54,6 @@ export default {
     await this.initialize()
   },
   methods: {
-    dismissReceiveKeyboard(event) {
-      const input = document.activeElement
-      if (input?.id === 'receive-quantity' && !event.target.closest('.input-label')) {
-        input.blur()
-      }
-    },
     async initialize() {
       this.error = ''
       try {

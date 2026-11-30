@@ -26,6 +26,9 @@ export async function wallet(page, options = {}) {
     { currency: 'USD', account: SECOND_ISSUER }
   ]
   if (options.pools) lines.push({ currency: LP_TOKEN, account: POOL_ISSUER })
+  await page.route('https://xaman.app/avatar/**', route => options.avatarFailure
+    ? route.fulfill({ status: 404 })
+    : route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#6f21f5" /><circle cx="16" cy="12" r="5" fill="white" /><path d="M6 28a10 10 0 0 1 20 0" fill="white" /></svg>' }))
   await page.route('https://assets.test/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#3052ff" /></svg>' }))
   await page.addInitScript(({ destination, cancelDestination }) => {
     window.nativeCommands = []
@@ -64,7 +67,7 @@ export async function wallet(page, options = {}) {
       data = { details: {
         first: { name: 'First issuer', avatar: 'https://assets.test/first-issuer.svg', shortlist: true, currencies: {
           USD: { issuer: ISSUER, avatar: 'https://assets.test/usd.svg' },
-          [RLUSD]: { issuer: ISSUER, name: 'RLUSD', avatar: 'https://assets.test/rlusd.svg' },
+          [RLUSD]: { issuer: ISSUER, name: 'RLUSD', avatar: options.noTokenArtwork ? '' : 'https://assets.test/rlusd.svg' },
           [OPULENCE]: { issuer: ISSUER, avatar: 'https://assets.test/opulence.svg' }
         } },
         second: { name: 'Second issuer', shortlist: true, currencies: { USD: { issuer: SECOND_ISSUER } } }
@@ -93,10 +96,11 @@ export async function wallet(page, options = {}) {
       if (command.command === 'path_find' && command.subcommand === 'create') {
         result = { alternatives: options.noOffers ? [] : [
           { source_amount: '5312475', paths_computed: [[{ currency: 'XRP' }]] },
-          { source_amount: { currency: OPULENCE, issuer: ISSUER, value: '12.5' }, paths_computed: [[{ currency: OPULENCE }]] },
-          { source_amount: { currency: OPULENCE, issuer: SECOND_ISSUER, value: '13' }, paths_computed: [[{ currency: OPULENCE }]] }
+          { source_amount: { currency: OPULENCE, issuer: ISSUER, value: '12.5' }, paths_computed: [[{ type: 1, account: ISSUER, currency: OPULENCE }]] },
+          { source_amount: { currency: OPULENCE, issuer: SECOND_ISSUER, value: '13' }, paths_computed: [[{ type: 1, account: SECOND_ISSUER, currency: OPULENCE }]] }
         ] }
-        if (options.poolOffer) result.alternatives.push({ source_amount: { currency: LP_TOKEN, issuer: POOL_ISSUER, value: '1.5' }, paths_computed: [[{ currency: LP_TOKEN, issuer: POOL_ISSUER }]] })
+        if (options.poolOffer) result.alternatives.push({ source_amount: { currency: LP_TOKEN, issuer: options.senderAsIssuer ? ACCOUNT : POOL_ISSUER, value: '1.5' }, paths_computed: [[{ type: 1, account: POOL_ISSUER, currency: LP_TOKEN, issuer: POOL_ISSUER }]] })
+        if (options.senderAsIssuer) result.alternatives.push({ source_amount: { currency: RLUSD, issuer: ACCOUNT, value: '4' }, paths_computed: [[{ type: 1, account: ISSUER }]] })
       }
       if (options.pathError && command.command === 'path_find' && command.subcommand === 'create') {
         ws.send(JSON.stringify({ id: command.id, status: 'error', error: 'invalidParams', error_code: 31, error_message: 'Invalid parameters' }))

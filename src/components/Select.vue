@@ -31,8 +31,9 @@ import TokenIdentity from './TokenIdentity.vue'
 export default {
   components: { Dialog, TokenIdentity },
   props: ['currency', 'issuer', 'lines'],
-  emits: ['currencyChange'],
+  emits: ['currencyChange', 'openChange'],
   data: () => ({ active: false, issuerSelect: false, selectedCurrency: '' }),
+  watch: { active(value) { this.$emit('openChange', value) } },
   computed: {
     nativeCurrency() { return this.$xapp.getNetwork() === 'XAHAU' ? 'XAH' : 'XRP' },
     issuers() { return this.accountTrustlines[this.selectedCurrency] || {} },

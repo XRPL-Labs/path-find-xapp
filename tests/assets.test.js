@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAssetResolver } from '../src/utils/assets.js'
+import { createAssetResolver, getOfferIssuer } from '../src/utils/assets.js'
 
 const issuer = 'rIssuer111111111111111111111111111'
 const poolIssuer = 'rPool22222222222222222222222222222'
@@ -18,6 +18,16 @@ function create(options = {}) {
 }
 
 describe('Xaman asset metadata and AMM labels', () => {
+  it('resolves the real issuance from computed path account steps instead of the payer placeholder', () => {
+    const option = { source_amount: { currency: code, issuer: 'rPayer' }, paths_computed: [[{ type: 48, currency: code }, { type: 1, account: issuer }]] }
+    expect(getOfferIssuer(option)).toBe(issuer)
+    expect(option.source_amount.issuer).toBe('rPayer')
+  })
+  it('never presents an unresolved payer placeholder as the asset issuer', () => {
+    expect(getOfferIssuer({ source_amount: { issuer: 'rPayer' }, paths_computed: [[{ type: 48 }]] })).toBe(null)
+    expect(getOfferIssuer({ source_amount: { issuer: 'rDestination' }, paths_computed: [[{ type: 48 }]] })).toBe(null)
+    expect(getOfferIssuer({ source_amount: { issuer }, paths_computed: [] }, issuer)).toBe(issuer)
+  })
   it('uses token name, issuer name and token-specific artwork even outside the shortlist', async () => {
     const resolver = create()
     const token = await resolver.ready(code, issuer)

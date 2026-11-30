@@ -1,5 +1,5 @@
 <template>
-  <Select @currencyChange="setCurrency" :currency="currency" :issuer="issuer" :lines="destinationtrustlines" />
+  <Select @currencyChange="setCurrency" @openChange="currencySelectorOpen = $event" :currency="currency" :issuer="issuer" :lines="destinationtrustlines" />
   <main class="container">
     <section class="account section" aria-labelledby="account-heading">
       <div class="section-heading">
@@ -28,6 +28,10 @@
     <section v-else class="section receive">
       <h3 id="destination-heading">{{ $t('xapp.headers.select_destination') }}</h3>
       <button type="button" @click="selectDestination()" id="destination-selector" :class="{ 'input-error': destinationError }" aria-labelledby="destination-heading destination-name destination-address">
+        <span class="destination-avatar" aria-hidden="true">
+          <img v-if="failedDestinationAvatar !== destination" :src="`https://xaman.app/avatar/${destination}_180_50.png`" alt="" referrerpolicy="no-referrer" @error="failedDestinationAvatar = destination" />
+          <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></svg>
+        </span>
         <span class="destination-details">
           <span id="destination-name">{{ destinationName || 'Account' }}</span>
           <span id="destination-address" class="number">{{ destination }}</span>
@@ -37,10 +41,12 @@
       <h3><label for="receive-quantity">{{ $t('xapp.headers.receive') }}</label></h3>
       <div class="input">
         <div class="input-label" :class="{ 'input-error': quantityInputValidator || quantityInputError }">
-          <input id="receive-quantity" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" :placeholder="$t('xapp.input.quantity')" v-model="quantityInput" @keydown="prevent" @keydown.enter="$event.target.blur()" :aria-invalid="!!(quantityInputValidator || quantityInputError)" aria-describedby="receive-currency" />
-          <span id="receive-currency" class="currency-label"><TokenIdentity :currency="currency" :issuer="issuer" compact /></span>
+          <input id="receive-quantity" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" :placeholder="$t('xapp.input.quantity')" v-model="quantityInput" @keydown="prevent" @keydown.enter="$event.target.blur()" :aria-invalid="!!(quantityInputValidator || quantityInputError)" aria-describedby="receive-currency-name" />
+          <button id="receive-currency" type="button" class="currency-label" :aria-label="$t('xapp.button.select_currency')" aria-haspopup="dialog" :aria-expanded="currencySelectorOpen" @click="$emitter.emit('select', true)">
+            <TokenIdentity id="receive-currency-name" :currency="currency" :issuer="issuer" compact />
+            <svg class="currency-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path :d="currencySelectorOpen ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'" /></svg>
+          </button>
         </div>
-        <button type="button" @click="$emitter.emit('select', true)" class="btn btn-secondary select" aria-haspopup="dialog">{{ $t('xapp.button.select_currency') }}</button>
       </div>
     </section>
 
@@ -62,7 +68,7 @@
         <template v-else>
           <div class="listitem" v-for="(item, sourceIssuer) in items" :key="sourceIssuer">
             <div class="labelvalue">
-              <TokenIdentity :currency="item.source_amount.currency" :issuer="item.source_amount.issuer" compact>
+              <TokenIdentity :currency="item.source_amount.currency" :issuer="offerIssuer(item)" compact>
                 <span class="number offer-amount">{{ $xapp.currencyFormat(item.source_amount.value, item.source_amount.currency) }}</span>
               </TokenIdentity>
             </div>
@@ -79,6 +85,7 @@
 import Select from '@/components/Select.vue'
 import Spinner from './Spinner.vue'
 import TokenIdentity from './TokenIdentity.vue'
+import { getOfferIssuer } from '@/utils/assets.js'
 
 export default {
   name: 'Trade',
@@ -93,6 +100,8 @@ export default {
       destination: null,
       destinationError: false,
       destinationName: 'Me',
+      failedDestinationAvatar: null,
+      currencySelectorOpen: false,
       issuer: null,
       currency: this.$xapp.getNetwork() === 'XAHAU' ? 'XAH' : 'XRP',
       destinationtrustlines: [],
@@ -148,6 +157,7 @@ export default {
     }
   },
   methods: {
+    offerIssuer(option) { return getOfferIssuer(option, this.issuer) },
     async checkTrustlines(account) {
       const account_lines = await this.$rippled.send({
         command: 'account_lines',
@@ -482,18 +492,24 @@ export default {
 .dot.online { background: var(--var-green); }
 .signin, .destination { display: grid; gap: 1rem; }
 .signin p { color: var(--ui-muted); line-height: 1.5; }
-#destination-selector { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; padding: .625rem .75rem; margin: .5rem 0 1rem; background: var(--var-bg-color); border: 1px solid var(--ui-border); border-radius: .5rem; text-align: left; transition: border-color 150ms ease; }
+#destination-selector { display: flex; align-items: center; gap: .5rem; width: 100%; padding: .625rem .75rem; margin: .5rem 0 1rem; background: var(--var-bg-color); border: 1px solid var(--ui-border); border-radius: .5rem; text-align: left; transition: border-color 150ms ease; }
 #destination-selector:hover { border-color: var(--var-primary); }
-#destination-selector > svg { flex-shrink: 0; color: var(--ui-muted); }
-.destination-details { display: grid; gap: .25rem; min-width: 0; }
+#destination-selector > svg { width: 1rem; height: 1rem; flex-shrink: 0; color: var(--ui-muted); }
+.destination-avatar { display: flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; flex: 0 0 2rem; border-radius: 50%; background: var(--ui-soft); overflow: hidden; }
+.destination-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.destination-avatar svg { width: 1.5rem; height: 1.5rem; color: var(--ui-muted); }
+.destination-details { display: grid; flex: 1 1 auto; gap: .25rem; min-width: 0; }
 #destination-name { font-size: 1.125rem; font-weight: 650; overflow-wrap: anywhere; }
-#destination-address { font-size: .8125rem; color: var(--ui-muted); line-height: 1.6; overflow-wrap: anywhere; }
-.input { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: .5rem; margin-top: .5rem; }
-.input-label { display: flex; align-items: center; gap: .75rem; min-width: 0; padding: .5rem .75rem; border: 1px solid var(--ui-border); border-radius: .5rem; transition: border-color 150ms ease, box-shadow 150ms ease; }
+#destination-address { font-size: .75rem; color: var(--ui-muted); line-height: 1.6; overflow-wrap: anywhere; }
+.input { margin-top: .5rem; }
+.input-label { display: flex; align-items: center; gap: .75rem; min-width: 0; padding: .25rem .375rem .25rem .75rem; border: 1px solid var(--ui-border); border-radius: .5rem; transition: border-color 150ms ease, box-shadow 150ms ease; }
 .input-label:focus-within { border-color: var(--var-primary); box-shadow: 0 0 0 3px rgba(48,82,255,.12); }
 .input-label input { width: 100%; min-width: 0; flex: 1 1 3ch; padding: 0; border: 0; outline: 0; color: var(--var-txt-color); background: transparent; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.4; }
 .input-label input::placeholder { color: var(--ui-muted); font-size: 1rem; font-weight: 400; }
-.currency-label { flex: 0 1 auto; max-width: 60%; min-width: 0; font-size: .9375rem; font-weight: 650; line-height: 1.5; text-align: right; overflow-wrap: anywhere; }
+.currency-label { display: flex; align-items: center; justify-content: flex-end; gap: .375rem; flex: 0 1 auto; max-width: 70%; min-width: 0; min-height: 2.75rem; padding: .375rem .5rem; border: 1px solid var(--ui-border); border-radius: .375rem; background: var(--ui-soft); font-size: .9375rem; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
+.currency-label:hover { border-color: var(--var-primary); }
+.currency-label > .token-identity { flex: 0 1 auto; }
+.currency-chevron { flex: 0 0 auto; color: var(--ui-muted); }
 .empty-state, .searching, .offer-list { padding-top: 1rem; }
 .searching { padding-bottom: 1rem; }
 .offer-list h3 { margin-bottom: .5rem; }
@@ -502,10 +518,6 @@ export default {
 .listitem + .listitem { margin-top: .625rem; padding-top: .625rem; border-top: 1px solid var(--ui-border); }
 .labelvalue { min-width: 0; }
 .offer-amount { min-width: 0; font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
-@media (max-width: 420px) {
-  .input { grid-template-columns: minmax(0, 1fr); }
-  .input .select { min-height: 2.75rem; }
-}
 @media (max-width: 359px) {
   .container { padding-left: 1rem; padding-right: 1rem; }
   .switch { font-size: .8125rem; padding-left: .625rem; padding-right: .625rem; }

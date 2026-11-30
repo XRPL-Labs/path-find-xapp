@@ -11,7 +11,16 @@ async function open(page, options = {}, theme = 'LIGHT') {
   await expect(page.getByRole('button', { name: 'Switch account' })).toBeVisible()
   return state
 }
+async function dismissQuantity(page) {
+  const input = page.getByRole('textbox')
+  if (await input.count() && await input.evaluate(element => element === document.activeElement)) {
+    await page.locator('#account-heading').click()
+    await expect(input).not.toBeFocused()
+    await page.waitForTimeout(120)
+  }
+}
 async function choose(page, name) {
+  await dismissQuantity(page)
   await page.getByRole('button', { name: 'Select currency' }).click()
   await page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
 }
@@ -40,7 +49,8 @@ test('token names align with icons and fit at mobile widths in every theme', asy
     await page.goto('/?xAppToken=test-ott&xAppStyle=' + theme)
     for (const width of [320, 375, 430, 768]) {
       await page.setViewportSize({ width, height: 740 })
-      await page.getByRole('button', { name: 'Select currency' }).click()
+      await dismissQuantity(page)
+  await page.getByRole('button', { name: 'Select currency' }).click()
       const dialog = page.getByRole('dialog')
       let labelLeft
       for (const name of ['XRP', 'RLUSD', 'FLR', 'Opulence', 'TwentyCharacterToken']) {
@@ -80,6 +90,7 @@ test('selecting a token, recipient and offer preserves raw currency codes in the
   const search = requests.findLast(r => r.subcommand === 'create')
   expect(search).toMatchObject({ source_account: ACCOUNT, destination_account: DESTINATION, destination_amount: { currency: RLUSD, issuer: ISSUER, value: '5.25' } })
   await page.screenshot({ path: testInfo.outputPath('rlusd-payment.png'), fullPage: true })
+  await dismissQuantity(page)
   await page.getByRole('button', { name: 'Pay now!' }).first().click()
   await expect(page.getByRole('textbox')).toHaveValue('')
   expect(payments[0]).toEqual({ user_token: 'test-ott', txjson: { TransactionType: 'Payment', Account: ACCOUNT, Destination: DESTINATION, SendMax: '5312475', Amount: { currency: RLUSD, value: '5.25', issuer: ISSUER }, Paths: [[{ currency: 'XRP' }]], Flags: 131072 } })
@@ -114,6 +125,7 @@ for (const xahau of [false, true]) {
     await input.fill('1.234567')
     await expect(page.getByRole('button', { name: 'Pay now!' }).first()).toBeVisible()
     expect(requests.findLast(r => r.subcommand === 'create').destination_amount).toBe('1234567')
+    await dismissQuantity(page)
     await page.getByRole('button', { name: 'Pay now!' }).first().click()
     await expect(input).toHaveValue('')
     expect(payments[0].txjson.Amount).toBe('1234567')
@@ -182,6 +194,8 @@ test('path errors show a closable message', async ({ page }) => {
   await open(page, { pathError: true })
   await page.getByRole('textbox').fill('3')
   await expect(page.getByRole('dialog')).toContainText('Invalid parameters')
+  // Opening the error dialog blurs the amount field and starts the UI guard.
+  await page.waitForTimeout(120)
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
@@ -198,39 +212,71 @@ test.describe('touch input dismissal', () => {
     await page.locator('#account-heading').tap()
     await expect(input).not.toBeFocused()
     await expect(input).toHaveValue('5')
+    await page.waitForTimeout(120)
     await input.tap()
     await page.locator('#view').tap({ position: { x: 385, y: 795 } })
     await expect(input).not.toBeFocused()
+    await page.waitForTimeout(120)
     await input.tap()
     await input.press('Enter')
     await expect(input).not.toBeFocused()
     await expect(input).toHaveValue('5')
   })
 
-  test('tapping controls while typing still opens the picker, selects a recipient, and pays', async ({ page }) => {
+  test('the first tap on a control while typing only dismisses the keyboard', async ({ page }) => {
     const { payments } = await open(page)
     const input = page.getByRole('textbox')
+    const picker = page.getByRole('button', { name: 'Select currency' })
     await input.tap()
-    await page.getByRole('button', { name: 'Select currency' }).tap()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    await picker.tap()
     await expect(input).not.toBeFocused()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.waitForTimeout(120)
+    await picker.tap()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(picker).toHaveAttribute('aria-expanded', 'true')
     await page.getByRole('dialog').getByRole('button', { name: 'RLUSD', exact: true }).tap()
+    await expect(picker).toHaveAttribute('aria-expanded', 'false')
     await input.tap()
+    await page.locator('#destination-selector').tap()
+    await expect(page.locator('#destination-name')).toHaveText('Me')
+    await expect(input).not.toBeFocused()
+    await page.waitForTimeout(120)
     await page.locator('#destination-selector').tap()
     await expect(page.locator('#destination-name')).toHaveText('Atlantis')
     await input.tap()
     await input.fill('5')
     await expect(page.getByRole('button', { name: 'Pay now!' }).first()).toBeVisible()
-    await expect(input).toBeFocused()
     await page.getByRole('button', { name: 'Pay now!' }).first().tap()
     await expect(input).not.toBeFocused()
+    await expect(input).toHaveValue('5')
+    expect(payments).toHaveLength(0)
+    await page.waitForTimeout(120)
+    await page.getByRole('button', { name: 'Pay now!' }).first().tap()
     await expect(input).toHaveValue('')
     expect(payments[0].txjson.Amount).toEqual({ currency: RLUSD, issuer: ISSUER, value: '5' })
+  })
+
+  test('immediate refocus and click-through are suppressed during keyboard dismissal', async ({ page }) => {
+    await open(page)
+    await page.getByRole('textbox').tap()
+    const state = await page.evaluate(() => {
+      const input = document.getElementById('receive-quantity')
+      const outside = document.getElementById('account-heading')
+      outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
+      input.focus()
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      document.getElementById('receive-currency').dispatchEvent(click)
+      return { focused: document.activeElement === input, clickBlocked: click.defaultPrevented }
+    })
+    expect(state).toEqual({ focused: false, clickBlocked: true })
+    await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 })
 
 test('token icons and issuer names appear in the picker, amount and offers', async ({ page }) => {
   const { metadataRequests } = await open(page)
+  await dismissQuantity(page)
   await page.getByRole('button', { name: 'Select currency' }).click()
   const option = page.getByRole('dialog').getByRole('button', { name: 'RLUSD', exact: true })
   await expect(option.locator('.token-issuer')).toHaveText('First issuer')
@@ -246,6 +292,7 @@ test('token icons and issuer names appear in the picker, amount and offers', asy
 test('AMM tokens show the verified pair and token icons, retaining ledger codes in payments', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 800 })
   const { requests, payments } = await open(page, { pools: true, poolOffer: true })
+  await dismissQuantity(page)
   await page.getByRole('button', { name: 'Select currency' }).click()
   const pool = page.getByRole('dialog').getByRole('button', { name: 'XRP / RLUSD', exact: true })
   await expect(pool).toBeVisible()
@@ -259,6 +306,7 @@ test('AMM tokens show the verified pair and token icons, retaining ledger codes 
   await page.screenshot({ path: testInfo.outputPath('amm-pool.png'), fullPage: true })
   expect(requests.filter(request => request.command === 'amm_info')).toHaveLength(1)
   expect(requests.findLast(request => request.subcommand === 'create').destination_amount).toEqual({ currency: LP_TOKEN, issuer: POOL_ISSUER, value: '5' })
+  await dismissQuantity(page)
   await page.getByRole('button', { name: 'Pay now!' }).last().click()
   await expect(page.getByRole('textbox')).toHaveValue('')
   expect(payments[0].txjson.Amount).toEqual({ currency: LP_TOKEN, issuer: POOL_ISSUER, value: '5' })
@@ -267,6 +315,7 @@ test('AMM tokens show the verified pair and token icons, retaining ledger codes 
 
 test('unavailable or mismatched AMM metadata stays readable and does not block selection', async ({ page }) => {
   await open(page, { pools: true, poolMismatch: true, metadataFailure: true })
+  await dismissQuantity(page)
   await page.getByRole('button', { name: 'Select currency' }).click()
   const pool = page.getByRole('dialog').getByRole('button', { name: /^LP / })
   await expect(pool).toBeVisible()
@@ -277,4 +326,83 @@ test('unavailable or mismatched AMM metadata stays readable and does not block s
   await expect(page.locator('#receive-currency .token-name')).toHaveText(/^LP /)
   await page.getByRole('textbox').fill('5')
   await expect(page.getByRole('button', { name: 'Pay now!' }).first()).toBeVisible()
+})
+
+test('receive token identities are vertically centered with the amount', async ({ page }) => {
+  await open(page, { pools: true })
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const name of ['XRP', 'RLUSD', 'XRP / RLUSD']) {
+      await choose(page, name)
+      const geometry = await page.locator('.input-label').evaluate(field => {
+        const center = element => {
+          const rect = element.getBoundingClientRect()
+          return rect.top + rect.height / 2
+        }
+        return {
+          field: center(field), input: center(field.querySelector('input')),
+          identity: center(field.querySelector('.token-identity')),
+          icon: center(field.querySelector('.token-identity > .token-avatar'))
+        }
+      })
+      expect(Math.abs(geometry.input - geometry.field)).toBeLessThan(1)
+      expect(Math.abs(geometry.identity - geometry.field)).toBeLessThan(1)
+      expect(Math.abs(geometry.icon - geometry.field)).toBeLessThan(1)
+    }
+  }
+})
+
+test('destination avatar comes from the Xaman backend, aligns left, and follows destination changes', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await open(page)
+  const avatar = page.locator('#destination-selector .destination-avatar img')
+  await expect(avatar).toHaveAttribute('src', `https://xaman.app/avatar/${ACCOUNT}_180_50.png`)
+  await expect.poll(() => avatar.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true)
+  const geometry = await page.locator('#destination-selector').evaluate(button => {
+    const avatar = button.querySelector('.destination-avatar').getBoundingClientRect()
+    const details = button.querySelector('.destination-details').getBoundingClientRect()
+    return { avatarRight: avatar.right, detailsLeft: details.left, offset: Math.abs(avatar.top + avatar.height / 2 - details.top - details.height / 2) }
+  })
+  expect(geometry.avatarRight).toBeLessThan(geometry.detailsLeft)
+  expect(geometry.offset).toBeLessThan(1)
+  await page.screenshot({ path: testInfo.outputPath('destination-avatar-native-token.png'), fullPage: true })
+  await page.locator('#destination-selector').click()
+  await expect(page.locator('#destination-name')).toHaveText('Atlantis')
+  await expect(avatar).toHaveAttribute('src', `https://xaman.app/avatar/${DESTINATION}_180_50.png`)
+})
+
+test('missing destination artwork has a compact fallback and leaves destination selection usable', async ({ page }) => {
+  await open(page, { avatarFailure: true })
+  await expect(page.locator('#destination-selector .destination-avatar svg')).toBeVisible()
+  await page.locator('#destination-selector').click()
+  await expect(page.locator('#destination-name')).toHaveText('Atlantis')
+  await expect(page.locator('#destination-selector .destination-avatar svg')).toBeVisible()
+})
+
+test('ordinary tokens never substitute an issuer account photo for missing asset artwork', async ({ page }) => {
+  await open(page, { noTokenArtwork: true, pools: true })
+  await choose(page, 'RLUSD')
+  const image = page.locator('#receive-currency img')
+  await expect(image).toHaveClass('token-fallback')
+  await expect(image).not.toHaveAttribute('src', 'https://assets.test/first-issuer.svg')
+  await expect(page.locator('#receive-currency .token-issuer')).toHaveText('First issuer')
+  await choose(page, 'XRP / RLUSD')
+  // Match Xaman's getLpAssetPair: only paired AMM artwork permits issuer fallback.
+  await expect(page.locator('#receive-currency .token-pair img').last()).toHaveAttribute('src', 'https://assets.test/first-issuer.svg')
+})
+
+test('offer identities use the actual path issuance rather than a source-account placeholder', async ({ page }) => {
+  const { payments, metadataRequests } = await open(page, { pools: true, poolOffer: true, senderAsIssuer: true })
+  await page.getByRole('textbox').fill('5')
+  await expect(page.getByRole('button', { name: 'Pay now!' })).toHaveCount(5)
+  const offer = page.locator('.listitem').filter({ has: page.getByText('RLUSD', { exact: true }) })
+  await expect(offer.locator('.token-issuer')).toHaveText('First issuer')
+  await expect(offer.locator('img')).toHaveAttribute('src', 'https://assets.test/rlusd.svg')
+  await expect(page.locator('.offer-list').getByText('XRP / RLUSD', { exact: true })).toBeVisible()
+  expect(metadataRequests.some(url => new URL(url).searchParams.get('issuer') === ACCOUNT)).toBe(false)
+  await dismissQuantity(page)
+  await offer.getByRole('button', { name: 'Pay now!' }).click()
+  await expect(page.getByRole('textbox')).toHaveValue('')
+  expect(payments[0].txjson.SendMax).toEqual({ currency: RLUSD, issuer: ACCOUNT, value: '4' })
+  expect(payments[0].txjson.Paths).toEqual([[{ type: 1, account: ISSUER }]])
 })

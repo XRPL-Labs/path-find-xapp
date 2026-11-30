@@ -2,6 +2,17 @@ import { currencyCodeFormat, isLiquidityPoolToken } from './currency.js'
 
 export const shortAddress = address => address ? `${address.slice(0, 5)}…${address.slice(-5)}` : ''
 
+// Xaman PaymentOptionItem.renderIOU resolves the issuance from the first
+// type-1 account step, since source_amount.issuer can be the paying account.
+export function getOfferIssuer(option, destinationIssuer = null) {
+  if (typeof option?.source_amount !== 'object') return null
+  const paths = Array.isArray(option.paths_computed) ? option.paths_computed : []
+  if (paths.length === 0 && destinationIssuer) return destinationIssuer
+  const step = paths.flat().find(step => step?.type === 1 && step.account)
+  if (step) return step.account
+  return null
+}
+
 // Mirrors Xaman's BackendService.syncTokensDetails and AccountService.updateAMMPairs.
 // Keep lookups off the payment path; failures retain readable local labels.
 export function createAssetResolver({ getNetwork, getNativeCurrency, loadIssuer, getAmmInfo, nativeIcons = {}, reactive = value => value }) {
