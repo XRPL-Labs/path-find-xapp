@@ -13,6 +13,7 @@ export const LONG_TOKEN = tokenHex('TwentyCharacterToken')
 export async function wallet(page, options = {}) {
   const requests = []
   const payments = []
+  const authorizations = []
   const lines = [
     { currency: RLUSD, account: ISSUER },
     { currency: 'FLR', account: ISSUER },
@@ -47,6 +48,10 @@ export async function wallet(page, options = {}) {
     const url = route.request().url()
     let data
     if (url.endsWith('/authorize')) {
+      authorizations.push({ url, headers: route.request().headers() })
+      if (authorizations.length <= (options.authFailures || 0)) {
+        return route.fulfill({ status: 503, json: { error: 'Temporary authorization failure' } })
+      }
       data = { jwt: 'test-jwt', ott: { account: ACCOUNT, version: '3.10.0', nodetype: options.xahau ? 'XAHAU' : 'MAINNET', nodewss: 'wss://ledger.test' } }
     } else if (url.endsWith('/curated-assets')) {
       data = { details: { first: { name: 'First issuer', shortlist: true, currencies: { USD: { issuer: ISSUER } } }, second: { name: 'Second issuer', shortlist: true, currencies: { USD: { issuer: SECOND_ISSUER } } } } }
@@ -83,5 +88,5 @@ export async function wallet(page, options = {}) {
       }
     })
   })
-  return { requests, payments }
+  return { requests, payments, authorizations }
 }

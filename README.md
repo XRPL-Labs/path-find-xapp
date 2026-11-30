@@ -13,7 +13,7 @@ npm ci
 cp .env.sample .env.local
 ```
 
-Set `VITE_XAPP_KEY` to your public xApp API key. `VITE_API_ENDPOINT` defaults to `https://xaman.app/api/v1/xapp-jwt`. Existing `VUE_APP_XAPP_KEY` and `VUE_APP_API_ENDPOINT` variables remain supported; `VITE_` values take precedence. These variables are embedded in the client build, so do not put secrets in them.
+Set `VITE_XAPP_KEY` to your public xApp API key. The existing `VUE_APP_XAPP_KEY` variable remains supported; `VITE_XAPP_KEY` takes precedence. `VITE_API_ENDPOINT` defaults to `https://xaman.app/api/v1/xapp-jwt` and can be set for an explicit endpoint override. The old `VUE_APP_API_ENDPOINT` variable is ignored, preserving the original production endpoint. These variables are embedded in the client build, so do not put secrets in them.
 
 ```sh
 npm run dev

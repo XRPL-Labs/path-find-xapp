@@ -16,6 +16,24 @@ async function choose(page, name) {
   await page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
 }
 
+test('legacy production settings use the original authorization endpoint and public API key', async ({ page }) => {
+  const { authorizations } = await open(page)
+  expect(authorizations).toHaveLength(1)
+  expect(authorizations[0]).toMatchObject({
+    url: 'https://xaman.app/api/v1/xapp-jwt/authorize',
+    headers: { 'x-api-key': 'test-public-xapp-key', 'x-api-ott': 'test-ott' }
+  })
+})
+
+test('Try again recovers from an authorization failure and finishes startup', async ({ page }) => {
+  const { authorizations } = await wallet(page, { authFailures: 1 })
+  await page.goto('/?xAppToken=test-ott&xAppStyle=LIGHT')
+  await expect(page.getByText('Failed to fetch your Xaman data', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Switch account' })).toBeVisible()
+  expect(authorizations).toHaveLength(2)
+})
+
 test('full token names are centered and fit at mobile widths in every theme', async ({ page }, testInfo) => {
   await open(page)
   for (const theme of ['LIGHT', 'DARK', 'MOONLIGHT', 'ROYAL']) {

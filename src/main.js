@@ -34,7 +34,9 @@ import rippled from './plugins/rippled-vue'
 import xapp from './plugins/xapp-vue'
 app.use(rippled)
 app.use(xapp, {
-    api: import.meta.env.VITE_API_ENDPOINT || import.meta.env.VUE_APP_API_ENDPOINT || 'https://xaman.app/api/v1/xapp-jwt',
+    // Vue CLI's original app ignored VUE_APP_API_ENDPOINT. Keep ignoring old
+    // deployment values so the migration cannot reactivate an obsolete proxy.
+    api: import.meta.env.VITE_API_ENDPOINT || 'https://xaman.app/api/v1/xapp-jwt',
     key: import.meta.env.VITE_XAPP_KEY || import.meta.env.VUE_APP_XAPP_KEY,
 })
 
