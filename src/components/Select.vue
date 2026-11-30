@@ -1,234 +1,90 @@
 <template>
-  <div v-show="active" @click.self=";(active = false), (start = true), (issuerSelect = false)" class="overlay">
-    <div v-if="!issuerSelect" id="select-element">
-      <h3>{{ $t('xapp.headers.select_currency') }}</h3>
-      <ul>
-        <li @click="setCurrency($xapp.getNetwork() === 'XAHAU' ? 'XAH' : 'XRP')">{{ $xapp.getCurrency() }}</li>
-        <li @click="setCurrency(currency)" v-for="(item, currency, index) in currencyList" :key="index">{{ $xapp.currencyCodeFormat(currency, 16) }}</li>
-      </ul>
-    </div>
-
-    <div v-else id="select-element">
-      <h3>
-        <button @click=";(start = false), (issuerSelect = false)" class="btn btn-secondary"><fa :icon="['fas', 'arrow-left']" /> back</button>
-        {{ selectedCurrency }}
-      </h3>
-      <p class="text-center">
-        {{ $t('xapp.headers.select_issuer') }}
-      </p>
-      <ul>
-        <li @click="setIssuer({currency: item.currency, issuer: item.account})" v-for="(item, key, index) in issuers" :key="index">
-          {{ getIssuerName(key) }}
-        </li>
-      </ul>
-    </div>
-  </div>
+  <Dialog :open="active" labelledby="currency-dialog-title" @close="close">
+    <header class="dialog-header">
+      <button v-if="issuerSelect" type="button" class="icon-button" aria-label="Back to currencies" @click="issuerSelect = false">
+        <fa :icon="['fas', 'arrow-left']" />
+      </button>
+      <h2 id="currency-dialog-title">{{ issuerSelect ? $xapp.currencyCodeFormat(selectedCurrency) : $t('xapp.headers.select_currency') }}</h2>
+      <button type="button" class="icon-button" :aria-label="$t('xapp.button.close')" @click="close"><span aria-hidden="true">✕</span></button>
+    </header>
+    <p v-if="issuerSelect" class="issuer-hint">{{ $t('xapp.headers.select_issuer') }}</p>
+    <ul class="currency-list" v-if="!issuerSelect">
+      <li>
+        <button type="button" class="currency-option" :aria-pressed="currency === nativeCurrency" @click="setCurrency(nativeCurrency)">{{ nativeCurrency }}</button>
+      </li>
+      <li v-for="(_, code) in accountTrustlines" :key="code">
+        <button type="button" class="currency-option" :aria-pressed="currency === code" @click="setCurrency(code)">{{ $xapp.currencyCodeFormat(code) }}</button>
+      </li>
+    </ul>
+    <ul class="currency-list" v-else>
+      <li v-for="(item, account) in issuers" :key="account">
+        <button type="button" class="currency-option" :aria-pressed="currency === item.currency && issuer === account" @click="setIssuer({ currency: item.currency, issuer: account })">{{ getIssuerName(account) }}</button>
+      </li>
+    </ul>
+  </Dialog>
 </template>
-
 <script>
-import svgImg from '@/components/svg.vue'
-import axios from 'redaxios'
-
+import Dialog from './Dialog.vue'
 export default {
-  emits: ['close'],
-  components: {svgImg},
+  components: { Dialog },
   props: ['currency', 'issuer', 'lines'],
   emits: ['currencyChange'],
-  data() {
-    return {
-      active: false,
-      issuerSelect: false,
-      target: '',
-      selectedCurrency: '',
-      curatedAssets: {},
-      tokens: []
-    }
-  },
+  data: () => ({ active: false, issuerSelect: false, selectedCurrency: '', curatedAssets: {} }),
   computed: {
-    issuers() {
-      const obj = this.currencyObject[this.selectedCurrency]
-      return obj
-    },
-    currencyList() {
-      var list = this.currencyObject
-      return list
-    },
-    currencyObject() {
-      const lines = this.accountTrustlines
-      return lines
-    },
-    curatedCurrencies() {
-      const obj = {}
-
-      for (const exchange in this.curatedAssets.details) {
-        // If exchange is on short list continue else continue
-        if (!this.curatedAssets.details[exchange].shortlist) continue
-        for (const currency in this.curatedAssets.details[exchange].currencies) {
-          const details = this.curatedAssets.details[exchange].currencies[currency]
-          if (!details.shortlist) continue
-
-          const issuer = details.issuer
-
-          if (typeof obj[currency] === 'undefined') {
-            obj[currency] = {
-              [issuer]: details
-            }
-          } else {
-            // if(obj.currency.hasOwnProperty(issuer)) continue
-            obj[currency][issuer] = details
-          }
-        }
-      }
-      return obj
-    },
+    nativeCurrency() { return this.$xapp.getNetwork() === 'XAHAU' ? 'XAH' : 'XRP' },
+    issuers() { return this.accountTrustlines[this.selectedCurrency] || {} },
     accountTrustlines() {
-      const array = this.lines
-      const obj = {}
-
-      if (Array.isArray(array) && array.length > 0) {
-        array.forEach((line) => {
-          if (typeof obj[line.currency] === 'undefined') {
-            obj[line.currency] = {
-              [line.account]: line
-            }
-          } else {
-            obj[line.currency][line.account] = line
-          }
-        })
+      const currencies = {}
+      for (const line of this.lines || []) {
+        currencies[line.currency] ||= {}
+        currencies[line.currency][line.account] = line
       }
-      return obj
+      return currencies
     }
   },
   methods: {
+    open(active) { this.issuerSelect = false; this.active = active },
+    close() { this.active = false; this.issuerSelect = false },
     getIssuerName(issuer) {
-      if (issuer === null) return null
-      for (const exchange in this.curatedAssets.details) {
-        if (!this.curatedAssets.details[exchange].shortlist) continue
-        for (const currency in this.curatedAssets.details[exchange].currencies) {
-          if (this.curatedAssets.details[exchange].currencies[currency].issuer === issuer) return this.curatedAssets.details[exchange].name
+      for (const exchange of Object.values(this.curatedAssets.details || {})) {
+        if (!exchange.shortlist) continue
+        for (const details of Object.values(exchange.currencies || {})) {
+          if (details.issuer === issuer) return exchange.name
         }
       }
-      for (const token of this.tokens) {
-        if (token === issuer) return this.token[token].data.username
-      }
-      return `${issuer.slice(0, 4)}...${issuer.slice(-4)}`
+      return `${issuer.slice(0, 4)}…${issuer.slice(-4)}`
     },
-    openIssuerSelect(line) {
-      this.issuerSelect = true
-      this.selectedCurrency = line
-    },
-    setIssuer(object) {
-      this.active = false
-      this.issuerSelect = false
-      this.$emit('currencyChange', object)
-    },
+    setIssuer(value) { this.close(); this.$emit('currencyChange', value) },
     setCurrency(currency) {
-      if ((currency === 'XRP' && this.$xapp.getNetwork() === 'XRPL') || (currency === 'XAH' && this.$xapp.getNetwork() === 'XAHAU')) {
-        this.active = false
-        return this.$emit('currencyChange', {currency, issuer: null})
-      } else if (Object.keys(this.accountTrustlines[currency]).length <= 1) {
-        this.active = false
-        return this.$emit('currencyChange', {currency, issuer: Object.keys(this.accountTrustlines[currency])[0]})
-      } else this.openIssuerSelect(currency)
+      if (currency === this.nativeCurrency) return this.setIssuer({ currency, issuer: null })
+      const issuers = Object.keys(this.accountTrustlines[currency] || {})
+      if (issuers.length === 1) return this.setIssuer({ currency, issuer: issuers[0] })
+      this.selectedCurrency = currency
+      this.issuerSelect = true
     }
   },
   async created() {
-    this.$emitter.on('select', (bool) => {
-      this.active = bool
-    })
-
-    try {
-      this.curatedAssets = await this.$xapp.getCuratedAssets()
-    } catch (e) {
+    this.$emitter.on('select', this.open)
+    try { this.curatedAssets = await this.$xapp.getCuratedAssets() }
+    catch {
       this.$emitter.emit('modal', {
-        type: 'error',
-        title: this.$t('xapp.error.modal_title'),
-        text: this.$t('xapp.error.get_curated_assets'),
-        buttonText: this.$t('xapp.button.close')
+        type: 'error', title: this.$t('xapp.error.modal_title'),
+        text: this.$t('xapp.error.get_curated_assets'), buttonText: this.$t('xapp.button.close')
       })
     }
-  }
+  },
+  beforeUnmount() { this.$emitter.off('select', this.open) }
 }
 </script>
-
 <style scoped>
-.overlay {
-  position: fixed;
-  width: 100%;
-  height: 100%;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(0, 0, 0, 0.5);
-  z-index: 99;
+.currency-list { display: grid; gap: .5rem; list-style: none; margin: 0; padding: 0; }
+.currency-list li { min-width: 0; }
+.currency-option {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 3.5rem;
+  padding: .875rem 1rem; border: 1px solid var(--ui-border); border-radius: .875rem;
+  background: var(--ui-soft); font-size: 1rem; font-weight: 650; line-height: 1.5;
+  text-align: center; overflow-wrap: anywhere;
 }
-#select-element {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  /* background-color: var(--var-bg-color); */
-  background-color: var(--var-tint);
-  width: calc(100% - 5rem);
-  height: auto;
-  max-height: calc(100vh - 5rem);
-  padding: 1.5rem;
-  border-radius: 1.5rem;
-  /* display: flex; */
-  /* flex-direction: row; */
-  align-items: center;
-}
-.list-header {
-  border-bottom: 1px solid var(--var-txt-color);
-}
-.currency-label {
-  border: 1px solid var(--var-txt-color);
-  width: 50px;
-  color: var(--var-txt-color);
-  align-self: center;
-}
-h3 {
-  text-align: center;
-  display: block;
-  position: relative;
-  line-height: 2rem;
-  font-size: 1.5rem;
-  padding: 0.5rem 1rem 0.75rem 1rem;
-  margin-bottom: 1rem;
-  /* border-bottom: 1px solid var(--var-lightgrey); */
-}
-h3 .btn {
-  position: absolute;
-  left: 0;
-  top: 0;
-}
-.alert {
-  margin-bottom: 0.5rem;
-}
-ul {
-  list-style-type: none;
-  margin: 0;
-  padding: 0;
-  font-size: 1rem;
-  font-weight: bold;
-  max-height: 55vh;
-  width: 100%;
-  align-self: center;
-  overflow: scroll;
-  /* color: var(--var-txt-color); */
-}
-li:last-child {
-  border-bottom: 0;
-}
-li {
-  font-family: 'Ubuntu Mono' !important;
-  font-size: 1.2rem;
-  /* border-bottom: 1px solid var(--var-border); */
-  padding: 0.75rem;
-  margin: 0.4rem 0;
-  text-align: center;
-  background: var(--var-bg-color);
-  border-radius: 0.5rem;
-}
+.currency-option:hover, .currency-option[aria-pressed='true'] { border-color: var(--var-primary); background: var(--var-tint); }
+.issuer-hint { margin-bottom: 1rem; color: var(--ui-muted); line-height: 1.5; }
 </style>

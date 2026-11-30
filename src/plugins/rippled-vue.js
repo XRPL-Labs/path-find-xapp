@@ -20,11 +20,8 @@ export default {
         }
 
         const close = () => {
-            ws.close().then(closeInfo => {
-                console.log('Closed', closeInfo)
-            }).catch(error => {
-                console.log('Close error', error)
-            })
+            ws?.close()
+            ws = null
         }
 
         const send = async (command) => {
@@ -36,12 +33,15 @@ export default {
             ws.on(event, fn)
         }
 
+        const off = (event, fn) => { ws?.off(event, fn) }
+
         app.config.globalProperties.$rippled = {
             connect,
             getState,
             close,
             send,
-            on
+            on,
+            off
         }
     }
 }

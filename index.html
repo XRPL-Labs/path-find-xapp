@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#181a21">
+    <link rel="icon" href="/favicon.ico">
+    <title>Path Finding · Xaman</title>
+    <script>
+      const theme = new URLSearchParams(window.location.search).get('xAppStyle') || 'MOONLIGHT'
+      document.documentElement.style.backgroundColor = {
+        LIGHT: '#ffffff', DARK: '#000000', MOONLIGHT: '#181a21', ROYAL: '#030b36'
+      }[theme] || '#181a21'
+    </script>
+  </head>
+  <body>
+    <noscript>Please enable JavaScript to use Path Finding.</noscript>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,5 +1,6 @@
 import axios from 'redaxios'
 import { reactive } from 'vue'
+import { currencyCodeFormat } from '@/utils/currency.js'
 
 const state = reactive({
     tokenData: {},
@@ -15,7 +16,8 @@ export default {
     install: (app, options) => {
         const urlParams = new URLSearchParams(window.location.search)
         const ott = urlParams.get('xAppToken')
-        const theme = urlParams.get('xAppStyle') || 'MOONLIGHT'
+        const requestedTheme = urlParams.get('xAppStyle') || 'MOONLIGHT'
+        const theme = ['LIGHT', 'DARK', 'MOONLIGHT', 'ROYAL'].includes(requestedTheme) ? requestedTheme : 'MOONLIGHT'
 
         const themeStyles = {
             '--var-white': '#FFFFFF',
@@ -53,6 +55,12 @@ export default {
             '--var-secondary': theme === 'LIGHT' ? 'var(--var-silver)' : 'var(--var-tint)',
 
             '--var-border': theme === 'LIGHT' ? 'var(--var-silver)' : 'rgba(255, 255, 255, 0.26)',
+            '--ui-border': theme === 'LIGHT' ? '#e3e7ee' : 'rgba(255, 255, 255, 0.12)',
+            '--ui-muted': theme === 'LIGHT' ? '#626b7c' : '#aeb8cc',
+            '--ui-soft': theme === 'LIGHT' ? '#f7f8fb' : 'var(--var-tint)',
+            '--ui-success': theme === 'LIGHT' ? '#13764c' : '#70e8b2',
+            '--ui-success-bg': theme === 'LIGHT' ? '#eaf8f0' : '#12382c',
+            'color-scheme': theme === 'LIGHT' ? 'light' : 'dark',
 
             'background-color': 'var(--var-bg-color)',
             'color': 'var(--var-txt-color)'
@@ -244,48 +252,6 @@ export default {
                     decimal = decimal.toFixed(8)
                     return (Number(integer) + Number(decimal)).toFixed(8)
             }
-        }
-
-        function isHex(string) {
-            var re = /[0-9A-Fa-f]{6}/g
-            const isValid = re.test(string) && !isNaN( parseInt(string,16) )
-            re.lastIndex = 0
-            return isValid
-        }
-
-        const currencyCodeFormat = (string, maxLength) => {
-            if (typeof maxLength === 'undefined') maxLength = 4
-            if(!isHex(string)) {
-                if(string.length > maxLength) {
-                    return string.slice(0, maxLength)
-                } else {
-                    return string
-                }
-            }
-
-            var hex = string.toString()
-            var str = ''
-
-            // check for XLS15d
-            if (hex.startsWith('02')) {
-                try {
-                    const binary = Buffer.from(hex, 'hex')
-                    str = binary.slice(8).toString('utf-8');
-                } catch {
-                    for (var n = 0; n < hex.length; n += 2) {
-                        str += String.fromCharCode(parseInt(hex.substr(n, 2), 16))
-                    }
-                }
-            } else {
-                for (var n = 0; n < hex.length; n += 2) {
-                    str += String.fromCharCode(parseInt(hex.substr(n, 2), 16))
-                }
-            }
-
-            var trimmed = str.trim()
-            if(trimmed.length > maxLength) {
-                return trimmed.slice(0, maxLength)
-            } else return trimmed
         }
 
         const openTxViewer = (tx, account) => {

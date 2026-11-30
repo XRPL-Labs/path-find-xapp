@@ -1,19 +1,50 @@
-# path-find-xapp
+# Path Finding xApp
 
-## Project setup
-```
-npm install
+A Vue 3 xApp for finding payment paths on the XRP Ledger and Xahau, with signing and destination selection provided by Xaman.
+
+## Setup
+
+Use Node.js **26.13.1** (the latest stable LTS at this update) and npm 11.20 or newer. The runtime is pinned in `.nvmrc` and `.node-version`.
+
+```sh
+nvm install
+nvm use
+npm ci
+cp .env.sample .env.local
 ```
 
-### Compiles and hot-reloads for development
-```
-npm run serve
+Set `VITE_XAPP_KEY` to your public xApp API key. `VITE_API_ENDPOINT` defaults to `https://xaman.app/api/v1/xapp-jwt`. Existing `VUE_APP_XAPP_KEY` and `VUE_APP_API_ENDPOINT` variables remain supported; `VITE_` values take precedence. These variables are embedded in the client build, so do not put secrets in them.
+
+```sh
+npm run dev
 ```
 
-### Compiles and minifies for production
-```
+`npm run serve` is also supported. Open the app through Xaman with its `xAppToken` and `xAppStyle` query parameters. Authentication and signing require the native wallet; an ordinary browser without an xApp token will show the startup error state.
+
+## Build
+
+```sh
 npm run build
+npm run preview
 ```
 
-### Customize configuration
-See [Configuration Reference](https://cli.vuejs.org/config/).
+Deploy the generated `dist/` directory to the existing xApp host. Vite replaces Vue CLI/Webpack; the app remains a static client application. Builds target ES2020 and Safari 14 or newer. No new hosting service is required.
+
+## Regression checks
+
+```sh
+npm test
+npx playwright install chromium webkit
+npm run test:e2e
+npm run test:e2e:all
+```
+
+The browser suite builds and serves the production output, mocking only the Xaman HTTP API, native wallet messages and ledger WebSocket. It exercises the real wallet bridge and `xrpl-client`, covering native XRP/XAH amounts, issued currencies and multiple issuers, recipient/account switching, signed payment fields, cancellation, errors, keyboard navigation, and all four themes at widths from 320 to 768 px. Screenshots are written to `test-results/`.
+
+A real-device Xaman smoke test remains necessary before production release: the automated suite does not authorize or submit real payments. GitHub Actions runs the unit and Chromium/WebKit checks on pushes and pull requests.
+
+`test:e2e` runs Chromium; `test:e2e:all` also runs WebKit. The current Playwright WebKit build for macOS 14 cannot create a page (`Unknown setting: PushAPIEnabled`), so use a supported newer macOS or the Linux CI job for WebKit checks.
+
+## Currency labels
+
+XRPL 160-bit currency codes are decoded as UTF-8, with NUL padding removed before display. XLS-15d codes skip the eight-byte header. Names are shown in full in the picker, amount field and offers; the original ledger code and issuer are retained in requests and signing payloads. Long labels wrap rather than being cut off.

@@ -1,70 +1,30 @@
 <template>
-  <div @click.self="active = false" v-if="active" class="overlay">
-    <div class="modal-container">
-      <div class="column">
-        <h2>{{ header }}</h2>
-        <p class="margin-0">{{ msg }}</p>
-        <a class="btn btn-primary btn-0-margin" @click="active = false">{{ buttonText }}</a>
-      </div>
+  <Dialog :open="active" labelledby="message-dialog-title" @close="active = false">
+    <div class="column">
+      <h2 id="message-dialog-title">{{ header }}</h2>
+      <p class="message">{{ msg }}</p>
+      <button type="button" class="btn btn-primary" @click="active = false">{{ buttonText }}</button>
     </div>
-  </div>
+  </Dialog>
 </template>
-
 <script>
+import Dialog from './Dialog.vue'
 export default {
-  data() {
-    return {
-      active: false,
-      type: 'info',
-      header: 'Header',
-      msg: 'No message',
-      buttonText: 'close'
-    }
-  },
-  mounted() {
-    this.$emitter.on('modal', (options) => {
+  components: { Dialog },
+  data: () => ({ active: false, header: '', msg: '', buttonText: '' }),
+  methods: {
+    show(options) {
       this.header = options.title
       this.msg = options.text
       this.buttonText = options.buttonText
       this.active = true
-    })
-  }
+    }
+  },
+  mounted() { this.$emitter.on('modal', this.show) },
+  beforeUnmount() { this.$emitter.off('modal', this.show) }
 }
 </script>
-
 <style scoped>
-.column {
-  padding: 0 5px;
-}
-.overlay {
-  position: fixed;
-  width: 100%;
-  height: 100%;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(0, 0, 0, 0.5);
-  z-index: 99;
-}
-.modal-container {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  /* background-color: var(--var-bg-color); */
-  background-color: var(--var-tint);
-  /* width: 160px; */
-  /* height: 160px; */
-  width: calc(100% - 5rem);
-  height: auto;
-  padding: 1.5rem;
-  border-radius: 1.5rem;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-}
-h2 {
-  margin: 0;
-}
+h2 { font-size: 1.25rem; }
+.message { color: var(--ui-muted); line-height: 1.6; overflow-wrap: anywhere; }
 </style>
