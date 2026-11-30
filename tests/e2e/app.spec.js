@@ -131,6 +131,8 @@ for (const xahau of [false, true]) {
     expect(payments[0].txjson.Amount).toBe('1234567')
     await page.getByRole('button', { name: 'Switch account' }).click()
     await expect(page.locator('.account-address')).toContainText(OTHER_ACCOUNT)
+    // The account label updates before ledger resubscription finishes.
+    await expect(page.locator('.loading-overlay')).toHaveCount(0)
     expect(payments[1].txjson).toEqual({ TransactionType: 'SignIn' })
     expect(requests.some(r => r.command === 'unsubscribe' && r.accounts.includes(ACCOUNT))).toBe(true)
     expect(requests.some(r => r.command === 'subscribe' && r.accounts?.includes(OTHER_ACCOUNT))).toBe(true)
