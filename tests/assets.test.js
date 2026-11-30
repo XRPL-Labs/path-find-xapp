@@ -95,3 +95,15 @@ describe('Xaman asset metadata and AMM labels', () => {
     expect(peak).toBeLessThanOrEqual(4)
   })
 })
+
+it('caches backend curated order per network and falls back safely on failure', async () => {
+  let network = 'XRPL'
+  const loadCurated = vi.fn(async () => { throw new Error('Unavailable') })
+  const resolver = create({ getNetwork: () => network, loadCurated })
+  expect((await resolver.readyCurated()).order).toEqual({})
+  await resolver.readyCurated()
+  expect(loadCurated).toHaveBeenCalledTimes(1)
+  network = 'XAHAU'
+  await resolver.readyCurated()
+  expect(loadCurated.mock.calls).toEqual([['XRPL'], ['XAHAU']])
+})

@@ -72,6 +72,11 @@ export async function wallet(page, options = {}) {
         } },
         second: { name: 'Second issuer', shortlist: true, currencies: { USD: { issuer: SECOND_ISSUER } } }
       } }
+      data.issuers = options.curatedIssuerOrder || ['first', 'second']
+      data.currencies = options.curatedCurrencyOrder || [RLUSD, 'USD']
+      data.details.first.currencies[RLUSD].shortlist = 1
+      data.details.first.currencies.USD.shortlist = 1
+      data.details.second.currencies.USD.shortlist = 1
     } else if (route.request().method() === 'POST') {
       latestPayload = route.request().postDataJSON()
       payments.push(latestPayload)

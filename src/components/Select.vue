@@ -8,35 +8,54 @@
       <button type="button" class="icon-button" :aria-label="$t('xapp.button.close')" @click="close"><span aria-hidden="true">✕</span></button>
     </header>
     <p v-if="issuerSelect" class="issuer-hint">{{ $t('xapp.headers.select_issuer') }}</p>
-    <ul class="currency-list" v-if="!issuerSelect">
-      <li>
-        <button type="button" class="currency-option" :aria-label="nativeCurrency" :aria-pressed="currency === nativeCurrency" @click="setCurrency(nativeCurrency)"><TokenIdentity :currency="nativeCurrency" /></button>
-      </li>
-      <li v-for="(_, code) in accountTrustlines" :key="code">
-        <button type="button" class="currency-option" :aria-label="$assets.get(code, singleIssuer(code)).name" :aria-pressed="currency === code" @click="setCurrency(code)">
-          <TokenIdentity :currency="code" :issuer="singleIssuer(code)" :issuer-label="Object.keys(accountTrustlines[code]).length > 1 ? `${Object.keys(accountTrustlines[code]).length} issuers` : ''" />
+    <label for="currency-filter" class="sr-only">{{ $t('xapp.input.filter_currency') }}</label>
+    <input id="currency-filter" class="currency-filter" type="search" v-model="filter" :placeholder="$t('xapp.input.filter_currency')" autocomplete="off" autocapitalize="none" spellcheck="false" aria-controls="currency-options" />
+    <ul id="currency-options" class="currency-list" v-if="!issuerSelect">
+      <li v-for="entry in filteredCurrencies" :key="entry.key">
+        <button type="button" class="currency-option" :aria-label="entry.name" :aria-pressed="currency === entry.code" @click="setCurrency(entry.code)">
+          <TokenIdentity :currency="entry.code" :issuer="entry.issuer" :issuer-label="entry.assets.length > 1 ? `${entry.assets.length} issuers` : ''" />
         </button>
       </li>
     </ul>
-    <ul class="currency-list" v-else>
-      <li v-for="(item, account) in issuers" :key="account">
-        <button type="button" class="currency-option" :aria-label="$assets.get(item.currency, account).issuerName" :aria-pressed="currency === item.currency && issuer === account" @click="setIssuer({ currency: item.currency, issuer: account })"><TokenIdentity :currency="item.currency" :issuer="account" /></button>
+    <ul id="currency-options" class="currency-list" v-else>
+      <li v-for="entry in filteredIssuers" :key="entry.issuer">
+        <button type="button" class="currency-option" :aria-label="entry.asset.issuerName" :aria-pressed="currency === selectedCurrency && issuer === entry.issuer" @click="setIssuer({ currency: selectedCurrency, issuer: entry.issuer })"><TokenIdentity :currency="selectedCurrency" :issuer="entry.issuer" /></button>
       </li>
     </ul>
+    <p v-if="issuerSelect ? !filteredIssuers.length : !filteredCurrencies.length" class="filter-empty" role="status">{{ $t('xapp.headers.no_matching_currencies') }}</p>
   </Dialog>
 </template>
 <script>
 import Dialog from './Dialog.vue'
 import TokenIdentity from './TokenIdentity.vue'
+import { assetOrderKey, matchesAssetFilter } from '@/utils/currency-picker.js'
 export default {
   components: { Dialog, TokenIdentity },
   props: ['currency', 'issuer', 'lines'],
   emits: ['currencyChange', 'openChange'],
-  data: () => ({ active: false, issuerSelect: false, selectedCurrency: '' }),
+  data: () => ({ active: false, issuerSelect: false, selectedCurrency: '', filter: '' }),
   watch: { active(value) { this.$emit('openChange', value) } },
   computed: {
     nativeCurrency() { return this.$xapp.getNetwork() === 'XAHAU' ? 'XAH' : 'XRP' },
     issuers() { return this.accountTrustlines[this.selectedCurrency] || {} },
+    curatedOrder() { return this.$assets.curated().order },
+    currencyEntries() {
+      const native = this.$assets.get(this.nativeCurrency)
+      const entries = [{ key: 'native', code: this.nativeCurrency, issuer: null, name: native.name, assets: [native], rank: -1 }]
+      for (const code of Object.keys(this.accountTrustlines)) {
+        const assets = Object.keys(this.accountTrustlines[code]).map(issuer => this.$assets.get(code, issuer))
+        entries.push({ key: code, code, issuer: this.singleIssuer(code), assets,
+          name: assets.length === 1 ? assets[0].name : this.$xapp.currencyCodeFormat(code),
+          rank: Math.min(...assets.map(asset => this.curatedOrder[assetOrderKey(code, asset.issuer)] ?? Infinity)) })
+      }
+      return entries.sort((a, b) => (a.rank - b.rank) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }) || a.code.localeCompare(b.code))
+    },
+    filteredCurrencies() { return this.currencyEntries.filter(entry => matchesAssetFilter(this.filter, entry.assets)) },
+    filteredIssuers() {
+      return Object.keys(this.issuers).map(issuer => ({ issuer, asset: this.$assets.get(this.selectedCurrency, issuer), rank: this.curatedOrder[assetOrderKey(this.selectedCurrency, issuer)] ?? Infinity }))
+        .filter(entry => matchesAssetFilter(this.filter, [entry.asset]))
+        .sort((a, b) => (a.rank - b.rank) || a.asset.issuerName.localeCompare(b.asset.issuerName, 'en', { sensitivity: 'base' }) || a.issuer.localeCompare(b.issuer))
+    },
     accountTrustlines() {
       const currencies = {}
       for (const line of this.lines || []) {
@@ -47,7 +66,7 @@ export default {
     }
   },
   methods: {
-    open(active) { this.issuerSelect = false; this.active = active },
+    open(active) { this.issuerSelect = false; this.filter = ''; this.active = active },
     close() { this.active = false; this.issuerSelect = false },
     singleIssuer(currency) {
       const issuers = Object.keys(this.accountTrustlines[currency] || {})
@@ -64,12 +83,17 @@ export default {
   },
   created() {
     this.$emitter.on('select', this.open)
+    this.$assets.curated()
   },
   beforeUnmount() { this.$emitter.off('select', this.open) }
 }
 </script>
 <style scoped>
 .currency-list { display: grid; gap: .375rem; list-style: none; margin: 0; padding: 0; }
+.currency-filter { display: block; width: 100%; min-height: 2.75rem; margin-bottom: .75rem; padding: .5rem .75rem; border: 1px solid var(--ui-border); border-radius: .5rem; background: var(--ui-soft); color: var(--var-txt-color); font-size: 1rem; }
+.currency-filter:focus { border-color: var(--var-primary); outline: 2px solid var(--var-primary); outline-offset: 1px; }
+.currency-filter::placeholder { color: var(--ui-muted); }
+.filter-empty { padding: 1rem .5rem; color: var(--ui-muted); font-size: .9375rem; line-height: 1.5; text-align: center; }
 .currency-list li { min-width: 0; }
 .currency-option {
   display: flex; align-items: center; width: 100%; min-height: 2.75rem;

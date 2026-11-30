@@ -63,7 +63,7 @@
               <span class="number offer-amount">{{ $xapp.currencyFormat(items.source_amount, code) }}</span>
             </TokenIdentity>
           </div>
-          <button type="button" class="btn btn-success btn-sm" @click="pay(items)">{{ $t('xapp.button.pay_now') }}</button>
+          <button type="button" class="btn btn-primary btn-sm" @click="pay(items)">{{ $t('xapp.button.pay_now') }}</button>
         </div>
         <template v-else>
           <div class="listitem" v-for="(item, sourceIssuer) in items" :key="sourceIssuer">
@@ -72,7 +72,7 @@
                 <span class="number offer-amount">{{ $xapp.currencyFormat(item.source_amount.value, item.source_amount.currency) }}</span>
               </TokenIdentity>
             </div>
-            <button type="button" class="btn btn-success btn-sm" @click="pay(item)">{{ $t('xapp.button.pay_now') }}</button>
+            <button type="button" class="btn btn-primary btn-sm" @click="pay(item)">{{ $t('xapp.button.pay_now') }}</button>
           </div>
         </template>
       </div>
@@ -517,7 +517,7 @@ export default {
 .listitem { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; }
 .listitem + .listitem { margin-top: .625rem; padding-top: .625rem; border-top: 1px solid var(--ui-border); }
 .labelvalue { min-width: 0; }
-.offer-amount { min-width: 0; font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.offer-amount { display: block; min-width: 0; color: var(--var-primary); font-size: 1rem; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
 @media (max-width: 359px) {
   .container { padding-left: 1rem; padding-right: 1rem; }
   .switch { font-size: .8125rem; padding-left: .625rem; padding-right: .625rem; }

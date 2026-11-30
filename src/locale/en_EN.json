@@ -26,10 +26,12 @@
             "select_issuer": "Please select an issuer",
             "no_offers": "No Available Offers, reduce quantity or change currency",
             "no_input": "Set a value and currency above",
-            "max_trustlines": "Exceeded max of 88 trustlines or more"
+            "max_trustlines": "Exceeded max of 88 trustlines or more",
+            "no_matching_currencies": "No matching currencies"
         },
         "input": {
-            "quantity": "Quantity"
+            "quantity": "Quantity",
+            "filter_currency": "Filter tokens or issuers"
         },
         "button": {
             "try_again": "Try again",

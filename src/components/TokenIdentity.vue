@@ -2,8 +2,9 @@
   <span class="token-identity" :class="{ compact }">
     <TokenAvatar :asset="asset" />
     <span class="token-details">
-      <span class="token-heading"><span class="token-name">{{ asset.name }}</span><slot /></span>
+      <span class="token-heading"><span class="token-name">{{ asset.name }}</span></span>
       <span v-if="subtitle" class="token-issuer" :title="issuer || ''">{{ subtitle }}</span>
+      <span v-if="$slots.default" class="token-value"><slot /></span>
     </span>
   </span>
 </template>

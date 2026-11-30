@@ -1,4 +1,5 @@
 import { currencyCodeFormat, isLiquidityPoolToken } from './currency.js'
+import { curatedAssetOrder } from './currency-picker.js'
 
 export const shortAddress = address => address ? `${address.slice(0, 5)}…${address.slice(-5)}` : ''
 
@@ -15,10 +16,12 @@ export function getOfferIssuer(option, destinationIssuer = null) {
 
 // Mirrors Xaman's BackendService.syncTokensDetails and AccountService.updateAMMPairs.
 // Keep lookups off the payment path; failures retain readable local labels.
-export function createAssetResolver({ getNetwork, getNativeCurrency, loadIssuer, getAmmInfo, nativeIcons = {}, reactive = value => value }) {
+export function createAssetResolver({ getNetwork, getNativeCurrency, loadIssuer, loadCurated = async () => ({}), getAmmInfo, nativeIcons = {}, reactive = value => value }) {
   const assets = new Map()
   const pending = new Map()
   const issuers = new Map()
+  const curatedByNetwork = new Map()
+  const curatedPending = new Map()
   const queue = []
   let running = 0
 
@@ -101,5 +104,20 @@ export function createAssetResolver({ getNetwork, getNativeCurrency, loadIssuer,
     await pending.get(`${getNetwork()}:${issuer || ''}:${currency}`)
     return asset
   }
-  return { get, ready }
+  function curated() {
+    const network = getNetwork()
+    if (!curatedByNetwork.has(network)) {
+      const state = reactive({ order: {} })
+      curatedByNetwork.set(network, state)
+      curatedPending.set(network, schedule(() => loadCurated(network))
+        .then(data => { state.order = curatedAssetOrder(data) }).catch(() => {}))
+    }
+    return curatedByNetwork.get(network)
+  }
+  async function readyCurated() {
+    const state = curated()
+    await curatedPending.get(getNetwork())
+    return state
+  }
+  return { get, ready, curated, readyCurated }
 }
